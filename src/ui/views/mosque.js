@@ -5,8 +5,10 @@ import { CITIES, PRAYERS } from '../../planning/prayerPlanner.js';
 import { mosqueSearchReady } from '../../integrations/masjidbox.js';
 
 const out = (href, text) => `<a href="${esc(href)}" target="_blank" rel="noopener">${text}</a>`;
+/** Pflichtlink von Masjidbox bei jeder Moschee, die noch niemand verwaltet. */
+const claimLink = m => m.claim ? out(m.claim, 'Moschee übernehmen (Claim this masjid)') : '';
 /** Quellenangabe. Sie muss auf jeder Seite stehen, die Zeiten einer Moschee zeigt. */
-export const mosqueCredit = m => `<p class="muted credit">${esc(m.name)} · Prayer times provided by ${out('https://masjidbox.com', 'Masjidbox')}${m.report ? ` · ${out(m.report, 'Fehler melden')}` : ''}${m.claim ? ` · ${out(m.claim, 'Diese Moschee verwalten')}` : ''}</p>`;
+export const mosqueCredit = m => `<p class="muted credit">${esc(m.name)} · Prayer times provided by ${out('https://masjidbox.com', 'Masjidbox')}${m.report ? ` · ${out(m.report, 'Fehler melden')}` : ''}${m.claim ? ` · ${claimLink(m)}` : ''}</p>`;
 
 export function mosqueTimes(m, date) {
   const d = m.days[date];
@@ -20,7 +22,7 @@ export function mosqueSheet(m, date) {
   const own = Object.keys(m.days).length > 0;
   return {
     title: esc(m.name), kind: 'center',
-    body: `${m.address ? `<p>${esc(m.address)}</p>` : ''}${own ? mosqueTimes(m, date) + mosqueCredit(m) : notice('Diese Moschee hat bei Masjidbox keine eigenen Zeiten hinterlegt. Du kannst sie deshalb nicht auswählen.', 'warn')}`,
+    body: `${m.address ? `<p>${esc(m.address)}</p>` : ''}${own ? mosqueTimes(m, date) + mosqueCredit(m) : notice('Diese Moschee hat bei Masjidbox keine eigenen Zeiten hinterlegt. Du kannst sie deshalb nicht auswählen.', 'warn') + `<p class="muted credit">Masjid data provided by ${out('https://masjidbox.com', 'Masjidbox')}${m.report ? ` · ${out(m.report, 'Fehler melden')}` : ''}</p>${m.claim ? `<p class="claim">Bist du für diese Moschee verantwortlich?<br>${claimLink(m)}</p>` : ''}`}`,
     footer: own ? primary('Diese Moschee auswählen', 'mosque-pick', 'check') : secondary('Schließen', 'close')
   };
 }
@@ -32,7 +34,7 @@ function results(s) {
   const missing = secondary('Moschee fehlt? Eintragen', 'mosque-suggest', 'plus');
   if (!s.list.length) return empty('prayer', `Keine Moschee gefunden für „${esc(s.label)}“.`, missing);
   return `<h2 class="h2">${s.place ? 'In der Nähe von ' : 'Treffer für '}${esc(s.label)}</h2><p class="muted" role="status">${s.list.length === 1 ? 'Eine Moschee' : s.list.length + ' Moscheen'}</p>
-    ${s.list.map(m => row({ ic: 'prayer', label: esc(m.name), sub: esc(m.address), value: m.km === null ? '' : m.km.toLocaleString('de-AT', { maximumFractionDigits: 1 }) + ' km', action: 'mosque-open:' + m.id })).join('')}
+    ${s.list.map(m => row({ ic: 'prayer', label: esc(m.name), sub: esc(m.address), value: m.km === null ? '' : m.km.toLocaleString('de-AT', { maximumFractionDigits: 1 }) + ' km', action: 'mosque-open:' + m.id }) + (m.claim ? `<p class="claim">${claimLink(m)}</p>` : '')).join('')}
     ${missing}<p class="muted credit">Masjid data provided by ${out('https://masjidbox.com', 'Masjidbox')}. Moscheen, die dort nicht eingetragen sind, fehlen in dieser Liste.</p>`;
 }
 

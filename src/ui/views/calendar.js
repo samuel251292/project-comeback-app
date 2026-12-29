@@ -71,7 +71,7 @@ export function calendarView({ planner, ui, today, now, next }) {
     <div class="cal-tools">${segmented('Ansicht', [['month', 'Monat'], ['week', 'Woche'], ['day', 'Tag']], mode, 'cal-mode')}${btn('Heute', 'cal-select:' + today, 'btn secondary compact')}</div>
     <div class="cal-nav">${iconBtn('left', `${step[2]} zurück`, step[0])}<h1 class="h2" aria-live="polite">${heading}</h1>${iconBtn('right', `${step[2]} vor`, step[1])}</div>
     ${mode === 'month' ? monthGrid(planner, date, date, today, multi ? 'multi-toggle' : 'cal-select', multi) + legend
-      : mode === 'week' ? weekView(planner, date, today) : timeline(planner, date, next, now)}
+      : mode === 'week' ? weekView(planner, date, today) : timeline(planner, date, next, now, { details: true })}
     <div class="cal-jump">${btn(`${icon('left', 16)}<span>${year - 1}</span>`, 'shift-month:-12', 'btn secondary compact', `aria-label="Ein Jahr zurück, ${year - 1}"`)}
       <label class="jump"><span class="sr">Zu Datum springen</span><input type="date" data-change="jump" value="${date}" min="${MIN_DATE}" max="${MAX_DATE}"></label>
       ${btn(`<span>${year + 1}</span>${icon('right', 16)}`, 'shift-month:12', 'btn secondary compact', `aria-label="Ein Jahr vor, ${year + 1}"`)}</div>

@@ -8,7 +8,7 @@ const PATHS = {
   calendar: 'M3 5H21V21H3ZM3 10H21M8 3V7M16 3V7', left: 'M15 18l-6-6 6-6', right: 'M9 18l6-6-6-6', down: 'M6 9l6 6 6-6',
   plus: 'M5 12h14M12 5v14', minus: 'M5 12h14', moon: 'M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z',
   sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4',
-  sunrise: 'M12 2v8M4.900 10.900l1.400 1.400M2 18h2M20 18h2M19.100 10.900l-1.400 1.400M22 22H2M8 6l4-4 4 4M16 18a4 4 0 0 0-8 0', arrow: 'M5 12h14M12 5l7 7-7 7',
+  sunrise: 'M12 4v3M5.600 7.600l1.700 1.700M18.400 7.600l-1.700 1.700M2 15h3M19 15h3M8 15a4 4 0 0 1 8 0M3 19h18', bowl: 'M3 11h18a9 9 0 0 1-5 8H8a9 9 0 0 1-5-8ZM8 8c0-1.500 1.500-1.500 1.500-3M13 8c0-1.500 1.500-2 3.500-3.500', arrow: 'M5 12h14M12 5l7 7-7 7',
   work: 'M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16M4 6h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z',
   car: 'M5 11l1.5-4.5A2 2 0 0 1 8.4 5h7.2a2 2 0 0 1 1.9 1.5L19 11M3 17v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4ZM6 17v2M18 17v2M7 14h.01M17 14h.01',
   utensils: 'M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2M7 2v20M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7',
@@ -29,6 +29,8 @@ const PATHS = {
 };
 export const icon = (name, size = 24) => `<svg class="i" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${PATHS[name] ?? PATHS.info}"/></svg>`;
 export const KIND_ICON = { wake: 'sunrise', sleep: 'moon', ride: 'car', home: 'home', work: 'work', workend: 'work', appointment: 'calendar', training: 'dumbbell', short: 'flame', prayer: 'prayer', walk: 'walk', recovery: 'heart', meal: 'utensils', prep: 'bag' };
+
+export const itemIcon = i => i.kind === 'meal' && ['breakfast', 'snack'].includes(i.meal) ? 'bowl' : KIND_ICON[i.kind] ?? 'clock';
 
 /** action = 'name' oder 'name:argument'. Der Klick wird zentral in app.js verteilt. */
 export const btn = (html, action, cls = 'btn', attrs = '') => `<button type="button" class="${cls}" data-a="${esc(action)}" ${attrs}>${html}</button>`;

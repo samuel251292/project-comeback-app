@@ -2,7 +2,7 @@
 import { fmtDuration, MIN } from '../../core/time.js';
 import { FROM_MOSQUE } from '../../planning/prayerPlanner.js';
 import { mosqueCredit } from './mosque.js';
-import { btn, empty, esc, icon, KIND_ICON } from '../components.js';
+import { btn, empty, esc, icon, itemIcon } from '../components.js';
 
 export function countdown(ms, now) {
   const min = Math.round((ms - now) / MIN);
@@ -22,15 +22,21 @@ export function statusOf(item, next, now) {
 /** Quellenangabe, sobald der Tag Zeiten einer Moschee enthält. */
 export const mosqueNote = (planner, items) => planner.state.mosque && items.some(i => i.kind === 'prayer' && i.sub?.startsWith(FROM_MOSQUE)) ? mosqueCredit(planner.state.mosque) : '';
 
-export function timeline(planner, date, next, now) {
+/** Kurze Zusätze, die man beim Blick auf die Liste braucht: Iqama und Ende von Suhoor. */
+const shortNote = i => i.kind === 'prayer' ? i.sub?.match(/Iqama .+/)?.[0] ?? '' : i.kind === 'meal' ? i.sub?.match(/^bis [\d:]+ Uhr/)?.[0] ?? '' : '';
+
+/** Tagesablauf. Links die Aufgabe abhaken, rechts öffnen. details zeigt Status und Zusatztext sichtbar an. */
+export function timeline(planner, date, next, now, { details = false } = {}) {
   const items = planner.dayPlan(date);
   if (!items.length) return empty('calendar', 'Für diesen Tag gibt es keine Einträge.');
-  return `<ol class="timeline">${items.map(i => {
+  return `<ol class="timeline ${details ? 'detailed' : ''}">${items.map(i => {
     const [st, label] = statusOf(i, next, now), done = i.status === 'done';
-    const dur = i.duration && !['sleep', 'prep'].includes(i.kind) ? fmtDuration(i.duration) : i.kind === 'sleep' ? fmtDuration(i.duration ?? 0) : '';
+    const dur = i.duration && i.kind !== 'prep' ? fmtDuration(i.duration) : '', note = details ? '' : shortNote(i);
+    const all = [label, dur, i.sub].filter(Boolean).map(esc).join(' · ');
+    const mark = done ? icon('check', 20) : st === 'skipped' ? icon('minus', 20) : st === 'next' && ['training', 'short'].includes(i.kind) ? `<span class="play">${icon('play', 14)}</span>` : icon('arrow', 18);
     return `<li class="event ${st}">
-      <button type="button" class="tick" data-a="toggle:${esc(date + '|' + i.id)}" aria-pressed="${done}" aria-label="${esc(i.title)} ${done ? 'wieder öffnen' : 'als erledigt markieren'}"><span>${done ? icon('check', 14) : st === 'skipped' ? icon('minus', 14) : ''}</span></button>
-      ${btn(`<time>${i.time}</time>${icon(KIND_ICON[i.kind] ?? 'clock', 20)}<span class="event-main"><b>${esc(i.title)}</b><small>${[label, dur, i.sub].filter(Boolean).map(esc).join(' · ')}</small></span>${i.pinned ? icon('pin', 16) : ''}${st === 'next' && i.kind === 'training' ? `<span class="play">${icon('play', 18)}</span>` : icon('right', 18)}`, openTask(i), 'event-btn')}
+      <button type="button" class="tick" data-a="toggle:${esc(date + '|' + i.id)}" aria-pressed="${done}" aria-label="${esc(i.title)} ${done ? 'wieder öffnen' : 'als erledigt markieren'}">${icon(itemIcon(i), 22)}</button>
+      ${btn(`<time>${i.time}</time><span class="event-main"><b>${esc(i.title)}</b>${details ? `<small>${all}</small>` : `${note ? `<small aria-hidden="true">${esc(note)}</small>` : ''}<span class="sr">${all}</span>`}</span>${i.pinned ? icon('pin', 16) : ''}${st === 'next' ? `<span class="count" data-count="${i.ms}">${countdown(i.ms, now)}</span>` : ''}${mark}`, openTask(i), 'event-btn')}
     </li>`;
   }).join('')}</ol>${mosqueNote(planner, items)}`;
 }
