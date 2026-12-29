@@ -1,0 +1,188 @@
+// Setzt alle Planer zu einem Tagesplan zusammen. Reine Funktion des Zustands: gleicher Zustand, gleicher Plan.
+import { addDays, at, daysBetween, localParts, startOfWeek, MIN } from '../core/time.js';
+import { createEventIndex, isAbsence, resolveEvent } from './events.js';
+import { planSleep, isNightShift, isVeryEarly } from './sleepPlanner.js';
+import { createTrainingPlanner, trainingSlot } from './trainingPlanner.js';
+import { planMeals, mealChoice } from './nutritionPlanner.js';
+import { assess } from './recoveryPlanner.js';
+import { findConflicts } from './conflictResolver.js';
+import { buildUnit } from '../data/trainingProgram.js';
+import { recipeById } from '../data/recipes.js';
+
+const ORDER = { workend: 0, home: 1, sleep: 2, wake: 3, prep: 4, ride: 5, work: 6 };
+
+export function createPlanner(state) {
+  const { profile } = state, tz = profile.timezone;
+  const memo = fn => { const m = new Map(); return k => m.has(k) ? m.get(k) : (m.set(k, fn(k)), m.get(k)); };
+  const eventsOn = createEventIndex(state.events);
+
+  /** Dienste und Termine mit Uhrzeit. Urlaub, Krankheit und freie Tage setzen Dienste an diesem Tag aus. */
+  const commitments = memo(date => {
+    const events = eventsOn(date), absent = events.some(isAbsence);
+    return events.filter(e => !isAbsence(e) && !(absent && e.type !== 'appointment'))
+      .map(e => resolveEvent(e, date, state.locations, profile)).sort((a, b) => a.startMs - b.startMs);
+  });
+  const sleepFor = memo(date => planSleep(date, { profile, commitments, checkins: state.checkins }));
+  const training = createTrainingPlanner({ profile, logs: state.logs, commitments, eventsOn });
+  const slotFor = memo(date => training.isTrainingDay(date)
+    ? trainingSlot(date, { profile, wake: sleepFor(date).wake, bed: sleepFor(addDays(date, 1)).bed, commitments: commitments(date) }) : null);
+
+  function trainingItem(date, ms) {
+    const outcome = assess(state.checkins[date]) ?? 'regular';
+    const unit = buildUnit(profile.stage, outcome === 'reduced' || profile.availableMin < 25);
+    if (outcome === 'light') return { id: 'walk', kind: 'walk', ms, title: 'Spaziergang', sub: 'Locker statt Training', duration: 20 };
+    if (outcome === 'recovery') return { id: 'recovery', kind: 'recovery', ms, title: 'Regeneration', sub: 'Training entfällt heute', duration: 20 };
+    if (outcome === 'suspend') return { id: 'recovery', kind: 'recovery', ms, title: 'Training ausgesetzt', sub: 'Beschwerden abklären lassen' };
+    return { id: 'training', kind: 'training', ms, title: 'Seil & Kraft', sub: `Stufe ${unit.stage}${unit.reduced ? ' · reduziert' : ''}`, duration: unit.minutes, unit };
+  }
+
+  /** Alles, was Tag `date` beiträgt. Einzelne Punkte können auf den Vor- oder Folgetag fallen. */
+  const contributions = memo(date => {
+    const items = [], add = i => items.push({ base: date, ...i });
+    const sleep = sleepFor(date), next = sleepFor(addDays(date, 1)), today = commitments(date), slot = slotFor(date);
+    add({ id: 'sleep@' + date, kind: 'sleep', ms: sleep.bed, title: 'Schlafbeginn', duration: sleep.planned, sub: sleep.reason });
+    add({ id: 'wake', kind: 'wake', ms: sleep.wake, title: 'Aufstehen' });
+    for (const c of today) {
+      const name = c.event.title || 'Termin', sub = c.location;
+      if (c.travelTo + c.buffer) add({ id: 'ride:' + c.key, kind: 'ride', ms: c.departure, title: 'Abfahrt', sub: c.work ? sub : name, duration: c.travelTo + c.buffer });
+      add({ id: 'work:' + c.key, kind: c.work ? 'work' : 'appointment', ms: c.startMs, title: c.work ? 'Dienstbeginn' : name, sub: c.work ? [name, sub].filter(Boolean).join(' · ') : sub, duration: c.minutes });
+      if (c.work) add({ id: 'workend:' + c.key, kind: 'workend', ms: c.endMs, title: 'Dienstende', sub: name });
+      if (c.travelHome) add({ id: 'home:' + c.key, kind: 'home', ms: c.arrival, title: 'Ankunft zu Hause' });
+    }
+    if (slot) add(trainingItem(date, slot));
+    const meals = planMeals(date, { profile, sleep, nextSleep: next, commitments: today, trainingAt: slot });
+    for (const m of meals) {
+      const recipe = recipeById(mealChoice(state, date, m.kind).recipe);
+      add({ id: m.kind, kind: 'meal', meal: m.kind, ms: m.ms, title: m.title, togo: m.togo, sub: [recipe?.name, m.togo && 'für unterwegs'].filter(Boolean).join(' · ') });
+    }
+    if (profile.restStart && profile.restEnd) {
+      const s = at(date, profile.restStart, tz), e = at(date, profile.restEnd, tz);
+      if (e > s && s >= sleep.wake && e <= next.bed && today.every(c => e <= c.leave || s >= c.arrival))
+        add({ id: 'quiet', kind: 'recovery', ms: s, title: 'Ruhephase', duration: (e - s) / MIN });
+    }
+    // Vor einem sehr frühen Dienst am Vorabend vorbereiten.
+    if (commitments(addDays(date, 1)).some(c => isVeryEarly(c, tz))) {
+      const dinner = meals.find(m => m.kind === 'dinner');
+      const ms = Math.min((dinner?.ms ?? next.bed - 45 * MIN) + 15 * MIN, next.bed - 15 * MIN);
+      if (ms > sleep.wake && !today.some(c => ms > c.departure && ms < c.arrival))
+        add({ id: 'prep', kind: 'prep', ms, title: 'Morgen vorbereiten', sub: 'Essen und Smoothie-Zutaten', duration: 15 });
+    }
+    return items;
+  });
+
+  function overlay(date, items) {
+    const records = state.tasks[date] ?? {};
+    const list = items.map(i => ({ ...i }));
+    for (const [id, r] of Object.entries(records)) {
+      let item = list.find(i => i.id === id);
+      if (!item && (r.status === 'done' || r.pinned)) {
+        item = { id, kind: r.kind, meal: r.meal, title: r.title, sub: r.sub ?? '', base: date };
+        list.push(item);
+        if (r.pinned && r.status !== 'done') item.orphan = true;
+      }
+      if (!item) continue;
+      item.status = r.status ?? null;
+      if (r.time && (r.status === 'done' || r.pinned)) {
+        item.planned = item.ms ? localParts(item.ms, tz).time : null;
+        item.ms = at(date, r.time, tz);
+        item.pinned = !!r.pinned;
+      }
+    }
+    // Abgeschlossenes Training steht für die Einheit des Tages.
+    const kept = list.some(i => i.id === 'training' && i.status === 'done')
+      ? list.filter(i => !['walk', 'recovery'].includes(i.id)) : list;
+    return kept.map(i => ({ ...i, date, time: localParts(i.ms, tz).time }))
+      .sort((a, b) => a.ms - b.ms || (ORDER[a.kind] ?? 9) - (ORDER[b.kind] ?? 9));
+  }
+
+  const basePlan = memo(date => [-1, 0, 1].flatMap(n => contributions(addDays(date, n)))
+    .filter(i => localParts(i.ms, tz).date === date)
+    .map(i => i.base === date || i.id.includes(':') || i.id.startsWith('sleep@') ? i : { ...i, id: i.id + '@' + i.base }));
+
+  const dayPlan = memo(date => {
+    const frozen = state.history[date];
+    return overlay(date, frozen ? frozen.map(i => ({ ...i, base: date, ms: at(date, i.time, tz) })) : basePlan(date));
+  });
+
+  /** Überblick für Kalender und Kennzahlen. */
+  const dayInfo = memo(date => {
+    const events = eventsOn(date), work = commitments(date).filter(c => c.work), absence = events.find(isAbsence);
+    const frozen = state.history[date];
+    const trained = !!state.logs[date];
+    const isTraining = trained || (frozen ? frozen.some(i => i.kind === 'training') : !!slotFor(date));
+    const outcome = assess(state.checkins[date]);
+    const blocked = ['light', 'recovery', 'suspend'].includes(outcome);
+    const afterNight = commitments(addDays(date, -1)).some(c => isNightShift(c, tz));
+    return {
+      date, work, absence, events, appointments: commitments(date).filter(c => !c.work),
+      training: isTraining && (!blocked || trained), trained, outcome, afterNight,
+      rest: afterNight || absence?.type === 'sick' || ['recovery', 'suspend'].includes(outcome),
+      unit: buildUnit(profile.stage, outcome === 'reduced' || profile.availableMin < 25)
+    };
+  });
+
+  return {
+    state, tz, eventsOn, commitments, sleepFor, dayPlan, dayInfo,
+    conflicts: (from, to) => findConflicts(from, to, { profile, commitments, sleepFor }).concat(pinnedConflicts(from, to)),
+    comebackDay: date => profile.comebackStart ? daysBetween(profile.comebackStart, date) + 1 : null,
+    nextTraining(after) {
+      for (let i = 1; i <= 42; i++) { const d = addDays(after, i), info = dayInfo(d); if (info.training && !info.trained) return d; }
+      return null;
+    }
+  };
+
+  /** Selbst fixierte Zeiten bleiben stehen. Kollidieren sie, wird das gemeldet statt still verschoben. */
+  function pinnedConflicts(from, to) {
+    const out = [];
+    for (let d = from; d <= to; d = addDays(d, 1)) {
+      if (!state.tasks[d]) continue;
+      for (const i of dayPlan(d).filter(x => x.pinned && x.status !== 'done' && x.status !== 'skipped')) {
+        const hit = [addDays(d, -1), d].flatMap(commitments).find(c => i.ms >= c.departure && i.ms < c.arrival);
+        const s = [d, addDays(d, 1)].map(sleepFor).find(x => i.ms >= x.bed && i.ms < x.wake);
+        if (hit || s) out.push({ level: 'warn', date: d, pinned: i.id, title: 'Fixierte Zeit kollidiert', text: `${i.title} hast du auf ${i.time} Uhr fixiert. Das fällt in ${hit ? `„${hit.event.title}“ samt Fahrt` : 'deine Schlafzeit'}. Die Zeit bleibt stehen, bis du sie änderst.` });
+      }
+    }
+    return out;
+  }
+}
+
+/** Nächste offene Aufgabe ab jetzt, auch über Mitternacht. */
+export function nextAction(planner, now) {
+  const { date } = localParts(now, planner.tz);
+  for (let n = 0; n < 3; n++) {
+    const d = addDays(date, n);
+    const hit = planner.dayPlan(d).find(i => !i.status && i.ms >= now - (i.kind === 'training' ? 120 : 45) * MIN
+      && !(i.kind === 'sleep' && i.ms < now - 45 * MIN));
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/** Vergangene Tage festschreiben, damit spätere Änderungen die Historie nicht umschreiben. */
+export function freezeHistory(state, today, limit = 120) {
+  const start = state.profile.comebackStart;
+  if (!start || start >= today) return state;
+  const planner = createPlanner(state), history = { ...state.history };
+  for (let d = addDays(today, -1), n = 0; d >= start && n < limit; d = addDays(d, -1), n++) {
+    if (history[d]) continue;
+    history[d] = planner.dayPlan(d).filter(i => !i.orphan)
+      .map(({ id, kind, meal, title, sub, duration, planned, time, togo }) => ({ id, kind, meal, title, sub, duration, togo, time: planned ?? time }));
+  }
+  return { ...state, history };
+}
+
+/** Kennzahlen: Pausen durch Dienst, Krankheit oder Erholung unterbrechen die Serie nicht. */
+export function progress(planner, today) {
+  const { state } = planner, days = Object.keys(state.logs).sort();
+  const week = startOfWeek(today);
+  let streak = 0;
+  for (let d = today, n = 0; n < 365 && (state.profile.trainingStart ? d >= state.profile.trainingStart : n < 60); d = addDays(d, -1), n++) {
+    if (state.logs[d]) streak++;
+    else if (d < today && planner.dayInfo(d).training && !state.checkins[d]) break;
+  }
+  const weeks = Array.from({ length: 6 }, (_, i) => {
+    const from = addDays(week, (i - 5) * 7);
+    return { from, count: days.filter(d => d >= from && d < addDays(from, 7)).length };
+  });
+  return { total: days.length, minutes: days.reduce((s, d) => s + (state.logs[d].minutes ?? 0), 0), streak, weeks, thisWeek: weeks[5].count, goal: state.profile.trainingGoal };
+}

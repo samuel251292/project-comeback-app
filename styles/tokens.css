@@ -1,0 +1,20 @@
+/* Design-Tokens. Einzige Stelle für Farben, Radien, Schriften und Bewegungszeiten. */
+@font-face{font-family:"Barlow Condensed";src:url(../assets/fonts/BarlowCondensed-BoldItalic.woff2) format("woff2");font-weight:700;font-style:italic;font-display:swap}
+@font-face{font-family:Inter;src:url(../assets/fonts/inter-latin-wght-normal.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{
+  color-scheme:dark;
+  --bg:#090a0c; --bg-2:#101114; --card:#1b1d21; --elevated:#22242b;
+  --accent:#ff5b16; --accent-light:#ff823d; --accent-hover:#ff7135; --on-accent:#110b07;
+  --text:#fafafa; --text-2:#a1a1aa; --muted:#8b8d96;
+  --border:rgba(255,255,255,.08); --glass:rgba(27,29,33,.72);
+  --success:#38c98b; --warning:#f5b942; --error:#ff5252; --night:#7895d8;
+  --accent-soft:rgba(255,91,22,.13); --accent-line:rgba(255,130,61,.42); --night-soft:rgba(120,149,216,.17); --control:rgba(255,255,255,.05);
+  --r-s:12px; --r-btn:18px; --r-card:22px; --r-hero:28px; --r-nav:32px;
+  --head:"Barlow Condensed","Arial Narrow",sans-serif; --body:Inter,system-ui,sans-serif;
+  --fs-hero:clamp(2.25rem,9.6vw,3rem); --fs-title:clamp(1.85rem,7vw,2.25rem); --fs-section:1.5rem; --fs-card:1.2rem; --fs-body:1rem; --fs-2:.875rem; --fs-nav:.75rem;
+  --gap:clamp(12px,1.6vw,24px); --pad:clamp(16px,2vw,28px);
+  --t-press:120ms; --t-hover:170ms; --t-screen:240ms; --t-sheet:300ms; --t-bar:550ms; --ease:cubic-bezier(.2,.7,.2,1);
+  --shadow:0 14px 34px rgba(0,0,0,.28);
+}
+@media(min-width:768px){:root{--fs-hero:3.4rem;--fs-title:2.5rem;--fs-section:1.65rem}}
+@media(min-width:1200px){:root{--fs-hero:4.4rem;--fs-title:2.75rem}}

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="de-AT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090a0c">
+<meta name="description" content="Adaptive Fitness &amp; Lifestyle Coach">
+<title>PROJECT COMEBACK</title>
+<meta name="claude:search" content="Fitness- und Lifestyle-App mit adaptiver Tagesplanung für Schichtarbeit. Dienste eintragen, Schlaf, Training und Mahlzeiten werden zeitlich angepasst. Kalender, Morgen-Check-in, Intervalltimer, Rezepte. Dunkles Design mit Orange.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icons/icon-192.png">
+<link rel="apple-touch-icon" href="assets/icons/icon-192.png">
+<link rel="stylesheet" href="styles/tokens.css">
+<link rel="stylesheet" href="styles/app.css">
+</head>
+<body>
+<a class="skip" href="#app">Zum Inhalt</a>
+<header class="top">
+  <button type="button" class="brand" data-a="page:home" aria-label="PROJECT COMEBACK, zur Startseite"><svg viewBox="40 52 890 450" aria-hidden="true"><path d="M240 60H605Q668 64 655 125L640 168H922L885 254H600Q575 318 510 318H248L168 494H48L172 230H495L532 148H216L240 102ZM440 336H556L526 408H828L792 496H458Q395 485 408 432Z"/></svg><i></i><span>PROJECT <em>COMEBACK</em></span></button>
+  <nav id="nav" aria-label="Hauptnavigation"></nav>
+  <div id="tools"></div>
+</header>
+<main id="app" tabindex="-1"><p class="loading">PROJECT COMEBACK wird geladen …</p></main>
+<div id="toast" popover="manual" role="status" aria-live="polite"></div>
+<dialog id="sheet" aria-labelledby="sheet-title"></dialog>
+<dialog id="ask" class="ask" aria-labelledby="ask-title"></dialog>
+<noscript>PROJECT COMEBACK braucht JavaScript.</noscript>
+<script type="module" src="src/app.js"></script>
+</body>
+</html>

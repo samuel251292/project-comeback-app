@@ -1,0 +1,99 @@
+// Profil, Fortschritt, Erinnerungen, Daten und Erststart.
+import { fmtDay, fmtDuration, fmtNumeric, fmtShort, localParts, toTime, toMinutes, addDays } from '../../core/time.js';
+import { bar, btn, empty, esc, icon, notice, photo, primary, row, secondary, title } from '../components.js';
+import { GOALS, REMINDER_TYPES } from '../../data/defaults.js';
+import { INTOLERANCES } from '../../data/recipes.js';
+import { progress } from '../../planning/scheduleEngine.js';
+import { remindersBetween, reminderText } from '../../reminders/reminders.js';
+import { motivation } from './home.js';
+
+const n = (name, label, min, max, o = {}) => ({ name, label, type: 'number', attrs: `min="${min}" max="${max}" step="${o.step ?? 1}"`, ...o });
+const TIMEZONES = ['Europe/Vienna', 'Europe/Berlin', 'Europe/Zurich', 'Europe/London', 'Europe/Istanbul', 'Europe/Moscow', 'UTC'];
+/** Beschreibt die Formulare des Profils. app.js liest die Werte generisch aus. */
+export const PROFILE_FORMS = {
+  personal: { title: 'Persönliche Daten', intro: 'Alle Angaben sind freiwillig und bleiben auf diesem Gerät.', fields: [
+    { name: 'name', label: 'Vorname', attrs: 'maxlength="40"' }, { name: 'birthDate', label: 'Geburtsdatum', type: 'date' },
+    n('heightCm', 'Körpergröße in cm', 80, 250), n('weightKg', 'Gewicht in kg', 25, 400, { step: 0.1 }), n('waistCm', 'Bauchumfang in cm', 30, 250, { step: 0.5 })] },
+  goals: { title: 'Trainingsziele', fields: [
+    { name: 'goals', label: 'Was möchtest du erreichen?', type: 'multi', options: Object.entries(GOALS) },
+    { name: 'fitness', label: 'Fitnesslevel', type: 'choice', options: [['restart', 'Wiedereinstieg'], ['basic', 'Etwas Übung'], ['fit', 'Regelmäßig aktiv']] },
+    n('trainingGoal', 'Einheiten pro Woche', 1, 5, { required: true }), n('availableMin', 'Verfügbare Zeit pro Einheit in Minuten', 10, 240, { required: true, hint: 'Unter 25 Minuten wird die Einheit gekürzt.' }),
+    { name: 'comebackStart', label: 'Tag 1 deines Comebacks', type: 'date' }, { name: 'trainingStart', label: 'Training planen ab', type: 'date' },
+    { name: 'sound', label: 'Töne im Timer', type: 'check' }] },
+  work: { title: 'Arbeit und Alltag', fields: [
+    { name: 'workStyle', label: 'Arbeitsweise', type: 'choice', options: [['shift', 'Schichtarbeit'], ['regular', 'Regelmäßige Arbeitszeiten']] },
+    n('travelMin', 'Übliche Fahrzeit in Minuten', 0, 600, { required: true, hint: 'Gilt, wenn beim Einsatzort nichts eingetragen ist.' }), n('prepMin', 'Vorbereitung vor der Abfahrt in Minuten', 0, 240, { required: true }),
+    { name: 'timezone', label: 'Zeitzone', type: 'select', options: TIMEZONES.map(t => [t, t.replace('Europe/', '').replace('Vienna', 'Wien')]) }] },
+  sleep: { title: 'Schlaf', fields: [
+    { name: 'sleepMin', label: 'Gewünschte Schlafdauer', type: 'select', num: true, options: Array.from({ length: 25 }, (_, i) => [240 + i * 15, 0]).concat([[615, 0], [630, 0], [660, 0], [720, 0]]).map(([m]) => [m, fmtDuration(m)]) },
+    { name: 'wakeTime', label: 'Bevorzugte Aufstehzeit', type: 'time', required: true, hint: 'Der Schlafbeginn wird daraus berechnet.' }, { name: 'wakeBeforeNight', label: 'Aufstehzeit vor Nachtdiensten', type: 'time', required: true },
+    n('windDownMin', 'Zeit zum Abschalten nach der Heimkehr in Minuten', 0, 180, { required: true }),
+    { name: 'restStart', label: 'Tägliche Ruhephase von', type: 'time', cls: 'half' }, { name: 'restEnd', label: 'bis', type: 'time', cls: 'half' }] },
+  diet: { title: 'Ernährung', fields: [
+    { name: 'diet.halal', label: 'Halal', type: 'check' }, { name: 'diet.vegetarian', label: 'Vegetarisch', type: 'check' }, { name: 'diet.vegan', label: 'Vegan', type: 'check' },
+    { name: 'diet.intolerances', label: 'Unverträglichkeiten', type: 'multi', options: Object.entries(INTOLERANCES) },
+    { name: 'diet.exclude', label: 'Ausgeschlossene Zutaten', list: true, hint: 'Mit Beistrich trennen, z. B. Banane, Skyr' },
+    { name: 'hydration', label: 'Flüssigkeitsroutine', type: 'check', hint: 'Zählt Gläser auf der Ernährungsseite.' }, n('hydrationGoal', 'Dein Ziel in Gläsern pro Tag', 1, 30, { required: true })] }
+};
+
+export function profileView({ planner, today }) {
+  const { state } = planner, p = state.profile, s = progress(planner, today);
+  const next = planner.sleepFor(addDays(today, 1)), diet = [p.diet.halal && 'Halal', p.diet.vegetarian && 'Vegetarisch', p.diet.vegan && 'Vegan'].filter(Boolean).join(', ');
+  return `<div class="two-pane"><section class="glass pane media-top">${photo('wraps', '', true)}<div class="inner">${title('Rebuild. Rise. Return.', esc(p.name) || 'Dein Profil')}
+    ${state.sample ? notice(`Du siehst das Beispielprofil. ${btn('Eigenes Profil anlegen', 'start-own', 'link')}`) : ''}
+    <div class="kpis"><div><b>${s.total}</b><small>Einheiten</small></div><div><b>${s.minutes}</b><small>Minuten</small></div><div><b>${s.streak}</b><small>in Serie</small></div></div>
+    ${row({ ic: 'chart', label: 'Fortschritt', sub: `${s.thisWeek} von ${s.goal} diese Woche`, action: 'page:progress' })}
+    ${row({ ic: 'bell', label: 'Erinnerungen', sub: state.reminders.enabled ? 'Aktiv, solange die App geöffnet ist' : 'Ausgeschaltet', action: 'page:reminders' })}
+    ${row({ ic: 'shield', label: 'Daten und Datenschutz', sub: 'Export, Import, Sicherung, Löschen', action: 'page:data' })}</div></section>
+    <section class="glass pane"><h2 class="h2">Einstellungen</h2>
+    ${row({ ic: 'user', label: 'Persönliche Daten', sub: [p.heightCm && p.heightCm + ' cm', p.weightKg && p.weightKg.toLocaleString('de-AT') + ' kg'].filter(Boolean).join(' · ') || 'Freiwillig', action: 'edit:personal' })}
+    ${row({ ic: 'target', label: 'Trainingsziele', sub: `${p.goals.map(g => GOALS[g]).join(', ') || 'Noch keine gewählt'} · ${p.trainingGoal}× pro Woche`, action: 'edit:goals' })}
+    ${row({ ic: 'work', label: 'Arbeit und Alltag', sub: `${p.workStyle === 'shift' ? 'Schichtarbeit' : 'Regelmäßige Arbeitszeiten'} · Fahrzeit ${fmtDuration(p.travelMin)}`, action: 'edit:work' })}
+    ${row({ ic: 'place', label: 'Einsatzorte', sub: state.locations.map(l => esc(l.name)).join(', ') || 'Noch keine', action: 'page:locations' })}
+    ${row({ ic: 'bed', label: 'Schlaf', sub: `${fmtDuration(p.sleepMin)} · aufstehen ${p.wakeTime} · heute schlafen ab ${localParts(next.bed, planner.tz).time}`, action: 'edit:sleep' })}
+    ${row({ ic: 'apple', label: 'Ernährung', sub: diet || 'Keine Vorgaben', action: 'edit:diet' })}
+    <p class="muted">PROJECT COMEBACK 0.3 · Lokale Version</p></section></div>`;
+}
+export function progressView({ planner, today }) {
+  const s = progress(planner, today), max = Math.max(s.goal, ...s.weeks.map(w => w.count), 1), { logs } = planner.state;
+  return `<div class="two-pane"><section class="glass pane">${title('Dein Comeback', 'Fortschritt')}<p>${motivation(s)}</p>${bar(s.thisWeek, s.goal, 'Wochenziel')}
+    <div class="kpis"><div><b>${s.total}</b><small>Einheiten</small></div><div><b>${s.minutes}</b><small>Minuten</small></div><div><b>${s.streak}</b><small>in Serie</small></div></div>
+    <h2 class="h3">Training pro Woche</h2><ol class="chart" style="--max:${max}">${s.weeks.map(w => `<li><b>${w.count}</b><i style="height:${100 * w.count / max}%"></i><small>${w.from.slice(8)}.${w.from.slice(5, 7)}.</small></li>`).join('')}</ol>
+    <p class="muted">Woche ab dem jeweiligen Montag. Dienste, Krankheit und Erholungstage unterbrechen deine Serie nicht.</p></section>
+    <section class="glass pane"><h2 class="h2">Abgeschlossen</h2>${Object.keys(logs).sort().reverse().map(d => row({ ic: 'check', label: fmtDay(d) + ' ' + d.slice(0, 4), sub: `Stufe ${logs[d].stage} · ${logs[d].rounds} Runden${logs[d].feel ? ' · ' + { easy: 'leicht', ok: 'passend', hard: 'zu hart' }[logs[d].feel] : ''}`, value: fmtDuration(logs[d].minutes) })).join('') || empty('dumbbell', 'Hier erscheint deine erste Einheit.', secondary('Zum Training', 'page:gym'))}</section></div>`;
+}
+export function remindersView({ planner, now, notifier }) {
+  const r = planner.state.reminders, perm = notifier.permission(), soon = remindersBetween(planner, now, now + 24 * 3600000).slice(0, 6);
+  return `<div class="two-pane"><section class="glass pane">${title('', 'Erinnerungen')}
+    ${notice('<b>Kein Wecker.</b> Eine Web-App kann dein Handy nicht verlässlich wecken. Erinnerungen erscheinen nur, solange die App geöffnet ist. Stell zum Aufstehen und für den Dienst immer einen echten Wecker.', 'warn')}
+    <label class="switch"><span>Erinnerungen aktiv</span><input type="checkbox" data-change="rem-all" ${r.enabled ? 'checked' : ''}><i aria-hidden="true"></i></label>
+    ${perm === 'default' ? `<p>Auf Wunsch zeigt auch das System eine Benachrichtigung, während die App im Hintergrund offen ist.</p>${secondary('Benachrichtigungen erlauben', 'notify-allow', 'bell')}` : `<p class="muted">${{ granted: 'System-Benachrichtigungen sind erlaubt.', denied: 'System-Benachrichtigungen sind im Browser gesperrt. Hinweise in der App funktionieren trotzdem.', unsupported: 'Dieser Browser bietet hier keine System-Benachrichtigungen. Hinweise in der App funktionieren trotzdem.' }[perm]}</p>`}
+    <h2 class="h3">Automatisch aus dem Tagesplan</h2>
+    ${Object.entries(REMINDER_TYPES).map(([k, d]) => `<div class="rem"><label class="switch"><span>${d.label}</span><input type="checkbox" data-change="rem-on:${k}" ${r.types[k].on ? 'checked' : ''} ${r.enabled ? '' : 'disabled'}><i aria-hidden="true"></i></label>
+      <label class="lead"><span class="sr">Vorlauf ${d.label}</span><select data-change="rem-lead:${k}" ${r.enabled && r.types[k].on ? '' : 'disabled'}>${[...new Set([0, 5, 10, 15, 30, 45, 60, 90, 120, r.types[k].lead])].sort((a, b) => a - b).map(m => `<option value="${m}" ${m === r.types[k].lead ? 'selected' : ''}>${m ? m + ' min vor' : 'pünktlich'}</option>`).join('')}</select></label></div>`).join('')}
+    <p class="muted">Eine einzelne Uhrzeit änderst du, indem du den Eintrag im Tagesplan verschiebst.</p></section>
+    <section class="glass pane"><h2 class="h2">Eigene Erinnerungen</h2>
+    ${r.custom.map(c => row({ ic: 'clock', label: esc(c.title), sub: `${c.date ? fmtNumeric(c.date) : 'Täglich'}${c.lead ? ` · ${c.lead} min vorher` : ''}${c.on ? '' : ' · aus'}`, value: c.time, action: 'custom:' + c.id })).join('') || empty('clock', 'Noch keine eigenen Erinnerungen.')}
+    ${primary('Erinnerung hinzufügen', 'custom:new', 'plus')}
+    <h2 class="h2">Nächste 24 Stunden</h2>${soon.map(x => row({ ic: 'bell', label: esc(x.title), sub: x.lead ? `${x.lead} min vor ${x.time} Uhr` : 'pünktlich', value: localParts(x.ms, planner.tz).time })).join('') || '<p>Keine Erinnerungen geplant.</p>'}
+    <h2 class="h2">Zuletzt</h2>${r.inbox.slice(0, 8).map(x => { const l = localParts(x.ms, planner.tz); return row({ ic: x.missed ? 'alert' : 'check', label: esc(x.title), sub: `${fmtShort(l.date)}, ${l.time} Uhr${x.missed ? ' · App war geschlossen' : ''}` }); }).join('') || '<p>Noch keine Hinweise.</p>'}</section></div>`;
+}
+/** In einem fremden Rahmen eingebettet sind Downloads gesperrt. */
+const embedded = (() => { try { return globalThis.self !== globalThis.top; } catch { return true; } })();
+export function dataView({ store, planner }) {
+  const b = store.backupInfo(), s = planner.state;
+  return `<div class="two-pane"><section class="glass pane">${title('', 'Daten und Datenschutz')}
+    <p>Alles bleibt in diesem Browser. Die App überträgt nichts, auch nicht an Arbeitgeber. Löschst du die Browserdaten, ist dein Stand weg. Sichere ihn deshalb ab und zu.</p>
+    ${store.persistent ? '' : notice('Dieser Browser erlaubt hier kein dauerhaftes Speichern. Exportiere deine Daten, bevor du die Seite schließt.', 'warn')}
+    ${embedded ? primary('Daten als Text kopieren', 'export-copy', 'copy') + '<p class="muted">Füge den Text in eine Notiz ein. Datei-Downloads sind in dieser Ansicht gesperrt.</p>' : primary('Daten exportieren', 'export', 'download') + secondary('Als Text kopieren', 'export-copy', 'copy')}
+    <label class="btn secondary file">${icon('upload', 20)}<span>Sicherung importieren</span><input type="file" accept="application/json,.json" data-change="import"></label>${secondary('Gesicherten Text einfügen', 'import-text', 'upload')}
+    ${b ? row({ ic: 'undo', label: 'Automatische Sicherung laden', sub: `${esc(b.reason)} · ${fmtNumeric(b.at.slice(0, 10))}`, action: 'restore' }) : ''}</section>
+    <section class="glass pane"><h2 class="h2">Gespeichert</h2>${row({ label: 'Dienste und Termine', value: s.events.length })}${row({ label: 'Check-ins', value: Object.keys(s.checkins).length })}${row({ label: 'Trainingseinheiten', value: Object.keys(s.logs).length })}
+    <h2 class="h2">Zurücksetzen</h2>${secondary('Beispielprofil laden', 'load-sample', 'user')}${btn(`${icon('trash', 20)}<span>Alle Daten löschen</span>`, 'wipe', 'btn danger')}
+    <h2 class="h2">TOWERO</h2><p>Geplant: Dienstplan aus TOWERO übernehmen. Die Schnittstelle liest dann nur Dienstzeiten und gibt nichts zurück. Noch nicht verfügbar.</p></section></div>`;
+}
+export const welcomeView = ({ store }) => `<section class="welcome"><img class="hero-img" src="assets/img/hero-900.webp" srcset="assets/img/hero-900.webp 900w, assets/img/hero-1672.webp 1672w" sizes="100vw" alt="" width="1672" height="941">
+  <div><p class="eyebrow">Rebuild. Rise. Return.</p><h1>Dein Plan passt sich an dein Leben an.</h1><p>Trag Dienste, Schlafbedarf und Ziele einmal ein. Du bekommst jeden Tag einen Ablauf, der dazu passt.</p>
+  ${primary('Profil anlegen', 'start-own', 'right')}${secondary('Beispielprofil ansehen', 'load-sample')}
+  <label class="btn secondary file">${icon('upload', 20)}<span>Sicherung importieren</span><input type="file" accept="application/json,.json" data-change="import"></label>
+  ${store.persistent ? '' : notice('Dieser Browser speichert hier nicht dauerhaft.', 'warn')}</div></section>`;
