@@ -95,12 +95,12 @@ function render() {
   const key = focusKey(), inDialog = !!document.activeElement?.closest?.('dialog');
   document.body.classList.toggle('focus-mode', running || !state.onboarded);
   document.body.dataset.page = ui.page;
-  $('#nav').innerHTML = TABS.map(([p, ic, label]) => btn(`${icon(ic, 22)}<span>${label}</span>`, 'page:' + p, p === 'calendar' ? 'only-wide' : '', p === tab ? 'aria-current="page"' : '')).join('');
   const unread = state.reminders.inbox.some(i => !i.read);
-  $('#tools').innerHTML = btn(icon('bell') + (unread ? '<i class="unread"></i>' : ''), 'page:reminders', 'icon-btn', `aria-label="Erinnerungen${unread ? ', neue Hinweise' : ''}"`)
+  $('#nav').innerHTML = TABS.map(([p, ic, label]) => btn(`${icon(ic, 24)}<span>${label}</span>${p === 'profile' && unread ? '<i class="unread"></i><span class="sr">, neue Hinweise</span>' : ''}`, 'page:' + p, p === 'calendar' ? 'only-wide' : '', p === tab ? 'aria-current="page"' : '')).join('');
+  $('#tools').innerHTML = btn(icon('bell') + (unread ? '<i class="unread"></i>' : ''), 'page:reminders', 'icon-btn bell', `aria-label="Erinnerungen${unread ? ', neue Hinweise' : ''}"`)
     + btn(icon('calendar'), 'page:calendar', 'icon-btn not-wide', 'aria-label="Kalender"') + btn(state.profile.name ? `<b>${esc(state.profile.name[0].toUpperCase())}</b>` : icon('user'), 'page:profile', 'icon-btn avatar', 'aria-label="Profil"');
   const back = PARENT[ui.page] && !running && state.onboarded ? btn(`${icon('left', 18)}<span>Zurück</span>`, 'page:' + PARENT[ui.page], 'back') : ui.page === 'data' && !state.onboarded ? btn(`${icon('left', 18)}<span>Zurück</span>`, 'page:home', 'back') : '';
-  const resume = session && !active ? btn(`${icon('play', 20)}<span>Offenes Training fortsetzen</span>`, 'page:gym', 'btn secondary wide') : '';
+  const resume = session && !active && ui.page !== 'home' ? btn(`${icon('play', 20)}<span>Offenes Training fortsetzen</span>`, 'page:gym', 'btn secondary wide') : '';
   const app = $('#app');
   app.innerHTML = back + resume + currentView(ctx);
   if (drawnPage !== ui.page + active) { app.classList.remove('enter'); void app.offsetWidth; app.classList.add('enter'); }
@@ -266,6 +266,7 @@ const actions = {
   'skip-exercise': () => { ui.pauseReason = ''; setSession(timer.skipExercise(session, Date.now())); render(); },
   day: d => { closeSheet(); go('calendar', { date: d, calMode: 'month', multi: null }); },
   calendar: () => go('calendar'),
+  agenda: () => { const h = $('#day'); h?.scrollIntoView({ block: 'start' }); h?.focus({ preventScroll: true }); },
   'cal-mode': m => { Object.assign(ui, { calMode: m, multi: null }); render(); },
   'cal-select': d => { ui.date = clampDate(d); render(); },
   'cal-day': d => { Object.assign(ui, { date: d, calMode: ui.date === d ? 'day' : ui.calMode }); render(); },

@@ -1,6 +1,6 @@
 // Offline-Betrieb: beim ersten Besuch alles speichern, danach Netz zuerst, sonst Kopie.
 // Die Dateiliste wird in tests/files.test.mjs gegen das Projekt geprüft.
-const CACHE = 'comeback-0.7.0';
+const CACHE = 'comeback-0.8.0';
 const FILES = [
   "./",
   "index.html",
@@ -171,8 +171,17 @@ const FILES = [
   "assets/ex/wall-sit-1.webp",
   "assets/ex/worlds-greatest-stretch-1.webp",
   "assets/ex/worlds-greatest-stretch-2.webp",
-  "assets/icons/icon-192.png",
-  "assets/icons/icon-512.png",
+  "assets/logo/Header.svg",
+  "assets/logo/Start-Desktop.svg",
+  "assets/logo/Start-Phone.svg",
+  "assets/logo/Start-Tablet.svg",
+  "assets/logo/Wolf.svg",
+  "assets/icons/App-180.png",
+  "assets/icons/App-192.png",
+  "assets/icons/App-512.png",
+  "assets/icons/Favicon.svg",
+  "assets/icons/Maskable-512.png",
+  "assets/icons/favicon.ico",
   "assets/fonts/BarlowCondensed-BoldItalic.woff2",
   "assets/fonts/inter-latin-wght-normal.woff2"
 ];

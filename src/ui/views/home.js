@@ -1,5 +1,5 @@
 // Startbildschirm: Was steht an, wann beginnt es, wie geht es.
-import { addDays, fmtDay, fmtDuration, fmtLong, fmtMonth, fmtShort, isoWeek, localParts, startOfWeek, toMinutes, WEEKDAYS, MIN } from '../../core/time.js';
+import { addDays, fmtDay, fmtDuration, fmtHours, fmtLong, fmtMonth, fmtShort, isoWeek, localParts, startOfWeek, toMinutes, WEEKDAYS, MIN } from '../../core/time.js';
 import { bar, btn, esc, icon, iconBtn, notice, photo, primary } from '../components.js';
 import { nextAction, progress } from '../../planning/scheduleEngine.js';
 import { mealChoice } from '../../planning/nutritionPlanner.js';
@@ -17,7 +17,15 @@ export function greeting(planner, now) {
   if (h >= 11 && h < 18) return 'Guten Tag';
   return h >= 18 ? 'Guten Abend' : 'Gute Nacht';
 }
-const CTA = { wake: ['Check-in starten', 'right'], training: ['Training starten', 'right'], short: ['Kurzprogramm öffnen', 'right'], meal: ['Mahlzeit öffnen', 'right'] };
+/** Hauptknopf: richtet sich danach, was als Nächstes ansteht. */
+function heroAction(next, state, session) {
+  if (session) return ['Training fortsetzen', 'page:gym'];
+  if (!next) return ['Fortschritt ansehen', 'page:progress'];
+  const recipe = next.kind === 'meal' && mealChoice(state, next.date, next.meal).recipe;
+  if (recipe) return ['Rezept ansehen', `recipe:${recipe}|${next.meal}`];
+  const label = { wake: 'Check-in starten', training: 'Training starten', short: 'Kurzprogramm ansehen', meal: 'Mahlzeit ansehen', prep: 'Dienst vorbereiten', ride: 'Dienst vorbereiten', recovery: 'Erholung ansehen', walk: 'Spaziergang ansehen' }[next.kind];
+  return label ? [label, openTask(next)] : ['Tagesplan ansehen', 'agenda'];
+}
 export function weekStrip(planner, date, today, action = 'select') {
   const from = startOfWeek(date);
   return `<div class="week-head">${iconBtn('left', 'Vorherige Woche', `${action}:${addDays(date, -7)}`)}<span>KW ${isoWeek(date)} · ${fmtMonth(date)}</span>${iconBtn('right', 'Nächste Woche', `${action}:${addDays(date, 7)}`)}</div>
@@ -33,35 +41,32 @@ export function dutyText(info) {
   return [{ early: 'Früh', day: 'Tag', night: 'Nacht' }[c.event.type], `${c.start}–${c.end}`];
 }
 
-export function homeView({ planner, ui, now, today }) {
+export function homeView({ planner, ui, now, today, session }) {
   const { state } = planner, date = ui.date, isToday = date === today, p = state.profile;
   const info = planner.dayInfo(date), items = planner.dayPlan(date), check = state.checkins[date];
   const next = isToday ? nextAction(planner, now) : items.find(i => !i.status) ?? null;
   const done = items.filter(i => i.status === 'done').length, day = planner.comebackDay(date);
   const sleep = planner.sleepFor(date), [duty, dutySub] = dutyText(info), stats = progress(planner, today);
   const dayText = day === null ? '' : day > 0 ? `Tag ${String(day).padStart(2, '0')}` : `Start in ${1 - day} ${day === 0 ? 'Tag' : 'Tagen'}`;
-  const [cta, ctaIcon] = next ? CTA[next.kind] ?? ['Schritt öffnen', 'right'] : ['Fortschritt ansehen', 'chart'];
+  const [cta, ctaAction] = heroAction(next, state, isToday && session);
   const conflicts = planner.conflicts(date, date).filter(c => c.level !== 'info' || c.date === date).slice(0, 3);
   const ride = items.find(i => i.kind === 'ride' && !i.status);
   const breakfast = mealChoice(state, date, 'breakfast'), recipe = recipeById(breakfast.recipe);
   const lead = isToday ? greeting(planner, now) + ',' : fmtDay(date).split(',')[0] + ',';
-  const slept = check ? fmtDuration(check.sleepMin) : fmtDuration(sleep.planned);
+  const slept = fmtHours(check ? check.sleepMin : sleep.planned);
   const trainText = info.trained ? 'Erledigt' : info.training ? `${info.unit.minutes} min` : 'Pause';
   const nextDay = next && next.date !== date ? 'morgen ' : '';
 
   const hero = `<section class="hero" aria-label="Nächster Schritt">
     <img class="hero-img" src="assets/img/hero-900.webp" srcset="assets/img/hero-900.webp 900w, assets/img/hero-1672.webp 1672w" sizes="(min-width:1200px) 60vw, 100vw" alt="" width="1672" height="941" fetchpriority="high">
-    <p class="eyebrow">${[dayText, fmtLong(date)].filter(Boolean).map(x => `<span>${x}</span>`).join('')}</p>
-    <h1>${isToday ? `${lead}<br>${esc(p.name) || 'los geht’s'}` : `${lead}<br>${fmtShort(date)}`}</h1>
-    <div class="next"><small>${next ? 'Dein nächster Schritt' : 'Heute geschafft'}</small>
-      <strong>${next ? `<time>${nextDay}${next.time}</time> ${esc(next.title)}` : 'Alles erledigt'}</strong>
-      ${next && isToday ? `<span class="count" data-count="${next.ms}">${countdown(next.ms, now)}</span>` : ''}</div>
-    ${primary(cta, next ? openTask(next) : 'page:progress', ctaIcon)}
+    <p class="hero-day">${esc(dayText || fmtShort(date))}</p>
+    <h1>${isToday ? `${lead.replace(' ', '<br>')}${p.name ? `<br>${esc(p.name)}` : ''}` : `${lead}<br>${fmtShort(date)}`}</h1>
+    ${primary(cta, ctaAction, 'arrow')}
   </section>`;
-  const stat = (ic, value, label, sub, a) => btn(`${icon(ic, 24)}<span class="stat-main"><strong>${value}</strong><small>${label}</small><small class="stat-sub">${sub}</small></span>`, a, 'stat glass');
+  const stat = (ic, value, label, sub, a) => btn(`${icon(ic, 24)}<span class="stat-main"><small>${label}</small><strong>${value}</strong><small class="stat-sub">${sub}</small></span>`, a, 'stat glass');
   const quick = `<section class="stats" aria-label="Kurzüberblick">
     ${stat('bed', slept, 'Schlaf', check ? 'geschlafen' : 'geplant', `checkin:${date}`)}
-    ${stat('work', duty, 'Dienst', dutySub, `day:${date}`)}
+    ${stat('calendar', duty, 'Dienst', dutySub, `day:${date}`)}
     ${stat('dumbbell', trainText, 'Training', info.outcome && !info.training && !info.trained ? 'Erholung' : info.short && !info.training ? 'Kurz möglich' : `Stufe ${p.stage}`, `gym:${date}`)}</section>`;
 
   const alerts = [
@@ -72,7 +77,9 @@ export function homeView({ planner, ui, now, today }) {
     ...conflicts.map(c => notice(`<b>${esc(c.title)}.</b> ${esc(c.text)}`, c.level === 'info' ? 'info' : 'warn'))
   ].join('');
   const agenda = `<section class="agenda glass">
-    <div class="line"><h2 class="h2">${isToday ? 'Dein Tag' : fmtDay(date)}</h2>${isToday ? btn('Kalender', 'calendar', 'link') : btn('Zu heute', 'select:' + today, 'link')}</div>
+    <div class="line"><h2 class="h2" id="day" tabindex="-1">${isToday ? 'Dein Tag' : fmtDay(date)}</h2>${isToday ? btn('Kalender', 'calendar', 'link') : btn('Zu heute', 'select:' + today, 'link')}</div>
+    <p class="agenda-date">${fmtLong(date)}</p>
+    ${next ? `<p class="up-next"><span>Dein nächster Schritt</span><b><time>${nextDay}${next.time}</time> ${esc(next.title)}</b>${isToday ? `<span class="count" data-count="${next.ms}">${countdown(next.ms, now)}</span>` : ''}</p>` : '<p class="up-next"><b>Alles erledigt</b></p>'}
     <div class="week-wrap">${weekStrip(planner, date, today)}</div>
     <div class="line small"><span>Erledigt</span><strong>${done} von ${items.length}</strong></div>${bar(done, items.length, 'Erledigte Aufgaben')}
     ${alerts}${timeline(planner, date, next, now)}

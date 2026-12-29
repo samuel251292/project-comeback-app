@@ -90,6 +90,8 @@ export function fmtDuration(min) {
   const m = Math.max(0, Math.round(min)), h = Math.floor(m / 60);
   return h ? `${h} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`;
 }
+/** Kurzform für Kennzahlen: 8 h 30 */
+export const fmtHours = min => fmtDuration(min).replace(/( h \d+) min$/, '$1');
 export function isoWeek(date) {
   const thursday = addDays(startOfWeek(date), 3);
   return 1 + Math.floor(daysBetween(thursday.slice(0, 4) + '-01-01', thursday) / 7);
