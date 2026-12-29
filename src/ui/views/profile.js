@@ -6,10 +6,12 @@ import { INTOLERANCES } from '../../data/recipes.js';
 import { EQUIPMENT, SPORTS, ZONES } from '../../data/exercises.js';
 import { FOCUS } from '../../planning/programPlanner.js';
 import { CITIES, PRAYERS, PRAYER_METHODS } from '../../planning/prayerPlanner.js';
+import { mosqueSearchReady } from '../../integrations/masjidbox.js';
 import { credit } from './training.js';
 import { progress } from '../../planning/scheduleEngine.js';
 import { remindersBetween, reminderText } from '../../reminders/reminders.js';
 import { motivation } from './home.js';
+import { mosqueNote } from './timeline.js';
 
 const n = (name, label, min, max, o = {}) => ({ name, label, type: 'number', attrs: `min="${min}" max="${max}" step="${o.step ?? 1}"`, ...o });
 const TIMEZONES = ['Europe/Vienna', 'Europe/Berlin', 'Europe/Zurich', 'Europe/London', 'Europe/Istanbul', 'Europe/Moscow', 'UTC'];
@@ -30,7 +32,7 @@ export const PROFILE_FORMS = {
     { name: 'spare', label: 'Welche Zonen sollen geschont werden?', type: 'multi', options: Object.entries(ZONES), hint: 'Übungen mit starker Belastung dort werden ausgelassen. Das ersetzt keine ärztliche Abklärung.' },
     { name: 'impactOk', label: 'Sprünge sind für mich freigegeben', type: 'check', hint: 'Nur nötig, wenn Rücken, Hüfte oder Knie geschont werden. Besprich es vorher mit Arzt oder Physiotherapeut.' },
     { name: 'shortUnits', label: 'Kurzprogramm an Diensttagen', type: 'check', hint: 'Freiwillige 8 Minuten, wenn daneben genug Schlaf bleibt.' }] },
-  prayer: { title: 'Gebetszeiten', intro: 'Die Zeiten werden auf dem Gerät berechnet und können von denen deiner Moschee abweichen. Gleiche sie mit den Korrekturen an.', fields: [
+  prayer: { title: 'Gebetszeiten', intro: 'Hast du eine Moschee gewählt, gelten ihre Zeiten. Sonst rechnet die App selbst. Berechnete Zeiten können abweichen, gleiche sie mit den Korrekturen an.', fields: [
     { name: 'prayer.on', label: 'Gebetszeiten anzeigen', type: 'check' }, { name: 'prayer.city', label: 'Ort', type: 'select', options: Object.entries(CITIES).map(([k, c]) => [k, c[0]]) },
     n('prayer.lat', 'Breitengrad (nur bei eigenen Koordinaten)', -65, 65, { step: 'any' }), n('prayer.lon', 'Längengrad (nur bei eigenen Koordinaten)', -180, 180, { step: 'any' }),
     { name: 'prayer.method', label: 'Berechnung', type: 'select', options: Object.entries(PRAYER_METHODS) }, { name: 'prayer.madhab', label: 'Asr', type: 'choice', options: [['shafi', 'Standard'], ['hanafi', 'Hanafi']] },
@@ -68,8 +70,9 @@ export function profileView({ planner, today }) {
     ${row({ ic: 'place', label: 'Einsatzorte', sub: state.locations.map(l => esc(l.name)).join(', ') || 'Noch keine', action: 'page:locations' })}
     ${row({ ic: 'bed', label: 'Schlaf', sub: `${fmtDuration(p.sleepMin)} · aufstehen ${p.wakeTime} · heute schlafen ab ${localParts(next.bed, planner.tz).time}`, action: 'edit:sleep' })}
     ${row({ ic: 'apple', label: 'Ernährung', sub: diet || 'Keine Vorgaben', action: 'edit:diet' })}
-    ${row({ ic: 'prayer', label: 'Gebetszeiten', sub: p.prayer.on ? CITIES[p.prayer.city][0] : 'Ausgeschaltet', action: 'edit:prayer' })}
-    <p class="muted">PROJECT COMEBACK 0.4 · Lokale Version</p>${credit}</section></div>`;
+    ${row({ ic: 'prayer', label: 'Gebetszeiten', sub: !p.prayer.on ? 'Ausgeschaltet' : state.mosque ? 'Zeiten deiner Moschee' : 'Berechnet für ' + CITIES[p.prayer.city][0], action: 'edit:prayer' })}
+    ${row({ ic: 'place', label: 'Deine Moschee', sub: state.mosque ? esc(state.mosque.name) : mosqueSearchReady() ? 'Moschee suchen und auswählen' : 'In Vorbereitung', action: 'page:mosque' })}
+    <p class="muted">PROJECT COMEBACK 0.5 · Lokale Version</p>${credit}</section></div>`;
 }
 export function progressView({ planner, today }) {
   const s = progress(planner, today), max = Math.max(s.goal, ...s.weeks.map(w => w.count), 1), { logs } = planner.state;
@@ -79,7 +82,7 @@ export function progressView({ planner, today }) {
     <p class="muted">Woche ab dem jeweiligen Montag. Dienste, Krankheit und Erholungstage unterbrechen deine Serie nicht.</p></section>
     <section class="glass pane"><h2 class="h2">Abgeschlossen</h2>${Object.keys(logs).sort().reverse().map(d => row({ ic: 'check', label: fmtDay(d) + ' ' + d.slice(0, 4), sub: `${FOCUS[logs[d].focus].title} · Stufe ${logs[d].stage}${logs[d].feel ? ' · ' + { easy: 'leicht', ok: 'passend', hard: 'zu hart' }[logs[d].feel] : ''}`, value: fmtDuration(logs[d].minutes) })).join('') || empty('dumbbell', 'Hier erscheint deine erste Einheit.', secondary('Zum Training', 'page:gym'))}</section></div>`;
 }
-export function remindersView({ planner, now, notifier }) {
+export function remindersView({ planner, now, notifier, today }) {
   const r = planner.state.reminders, perm = notifier.permission(), soon = remindersBetween(planner, now, now + 24 * 3600000).slice(0, 6);
   return `<div class="two-pane"><section class="glass pane">${title('', 'Erinnerungen')}
     ${notice('<b>Kein Wecker.</b> Eine Web-App kann dein Handy nicht verlässlich wecken. Erinnerungen erscheinen nur, solange die App geöffnet ist. Stell zum Aufstehen und für den Dienst immer einen echten Wecker.', 'warn')}
@@ -92,7 +95,7 @@ export function remindersView({ planner, now, notifier }) {
     <section class="glass pane"><h2 class="h2">Eigene Erinnerungen</h2>
     ${r.custom.map(c => row({ ic: 'clock', label: esc(c.title), sub: `${c.date ? fmtNumeric(c.date) : 'Täglich'}${c.lead ? ` · ${c.lead} min vorher` : ''}${c.on ? '' : ' · aus'}`, value: c.time, action: 'custom:' + c.id })).join('') || empty('clock', 'Noch keine eigenen Erinnerungen.')}
     ${primary('Erinnerung hinzufügen', 'custom:new', 'plus')}
-    <h2 class="h2">Nächste 24 Stunden</h2>${soon.map(x => row({ ic: 'bell', label: esc(x.title), sub: x.lead ? `${x.lead} min vor ${x.time} Uhr` : 'pünktlich', value: localParts(x.ms, planner.tz).time })).join('') || '<p>Keine Erinnerungen geplant.</p>'}
+    <h2 class="h2">Nächste 24 Stunden</h2>${soon.map(x => row({ ic: 'bell', label: esc(x.title), sub: x.lead ? `${x.lead} min vor ${x.time} Uhr` : 'pünktlich', value: localParts(x.ms, planner.tz).time })).join('') || '<p>Keine Erinnerungen geplant.</p>'}${soon.some(x => x.id.includes('prayer-')) ? mosqueNote(planner, [today, addDays(today, 1)].flatMap(d => planner.dayPlan(d))) : ''}
     <h2 class="h2">Zuletzt</h2>${r.inbox.slice(0, 8).map(x => { const l = localParts(x.ms, planner.tz); return row({ ic: x.missed ? 'alert' : 'check', label: esc(x.title), sub: `${fmtShort(l.date)}, ${l.time} Uhr${x.missed ? ' · App war geschlossen' : ''}` }); }).join('') || '<p>Noch keine Hinweise.</p>'}</section></div>`;
 }
 /** In einem fremden Rahmen eingebettet sind Downloads gesperrt. */
@@ -100,7 +103,7 @@ const embedded = (() => { try { return globalThis.self !== globalThis.top; } cat
 export function dataView({ store, planner }) {
   const b = store.backupInfo(), s = planner.state;
   return `<div class="two-pane"><section class="glass pane">${title('', 'Daten und Datenschutz')}
-    <p>Alles bleibt in diesem Browser. Die App überträgt nichts, auch nicht an Arbeitgeber. Löschst du die Browserdaten, ist dein Stand weg. Sichere ihn deshalb ab und zu.</p>
+    <p>Alles bleibt in diesem Browser. Die App überträgt keine Profil-, Dienst- oder Gesundheitsdaten, auch nicht an Arbeitgeber.${mosqueSearchReady() ? ' Einzige Verbindung nach außen: Bei der Moscheesuche fragt sie Masjidbox nach dem Ort oder Namen und lädt danach die Zeiten deiner Moschee.' : ' Es gibt keine Verbindung nach außen.'} Löschst du die Browserdaten, ist dein Stand weg. Sichere ihn deshalb ab und zu.</p>
     ${store.persistent ? '' : notice('Dieser Browser erlaubt hier kein dauerhaftes Speichern. Exportiere deine Daten, bevor du die Seite schließt.', 'warn')}
     ${embedded ? primary('Daten als Text kopieren', 'export-copy', 'copy') + '<p class="muted">Füge den Text in eine Notiz ein. Datei-Downloads sind in dieser Ansicht gesperrt.</p>' : primary('Daten exportieren', 'export', 'download') + secondary('Als Text kopieren', 'export-copy', 'copy')}
     <label class="btn secondary file">${icon('upload', 20)}<span>Sicherung importieren</span><input type="file" accept="application/json,.json" data-change="import"></label>${secondary('Gesicherten Text einfügen', 'import-text', 'upload')}

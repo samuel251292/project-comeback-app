@@ -25,7 +25,7 @@ export function createPlanner(state) {
   });
   const sleepFor = memo(date => planSleep(date, { profile, commitments, checkins: state.checkins }));
   const training = createTrainingPlanner({ profile, logs: state.logs, commitments, eventsOn });
-  const prayers = memo(date => prayersFor(date, profile));
+  const prayers = memo(date => prayersFor(date, profile, state.mosque));
   const outcomeOn = date => assess(state.checkins[date]);
   /** Die Einheit eines Tages. Sie wird nur gebaut, wenn sie gebraucht wird. */
   const unitFor = memo(date => { const p = training.pick(date) ?? { focus: 'mobility', n: 0 }; return buildUnit(state, p.focus, p.n, outcomeOn(date) === 'reduced'); });
@@ -60,7 +60,7 @@ export function createPlanner(state) {
     }
     if (slot) add(trainingItem(date, slot));
     if (shortFor(date)) add({ id: 'short', kind: 'short', ms: shortFor(date), title: 'Kurzprogramm', sub: 'Freiwillig', duration: 8 });
-    for (const p of prayers(date)) add({ id: p.id, kind: 'prayer', ms: p.ms, title: p.title, sub: 'Gebet' });
+    for (const p of prayers(date)) add({ id: p.id, kind: 'prayer', ms: p.ms, title: p.title, sub: p.sub });
     const meals = planMeals(date, { profile, sleep, nextSleep: next, commitments: today, trainingAt: slot, trainingLen: Math.max(45, slot ? unitFor(date).minutes + 10 : 0) });
     for (const m of meals) {
       const recipe = recipeById(mealChoice(state, date, m.kind).recipe);

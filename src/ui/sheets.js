@@ -3,6 +3,8 @@ import { fmtDay, fmtDuration, fmtShort, localParts, isTime, isDate } from '../co
 import { btn, esc, field, icon, KIND_ICON, notice, primary, row, secondary } from './components.js';
 import { EVENT_TYPES } from '../data/defaults.js';
 import { resolveEvent } from '../planning/events.js';
+import { FROM_MOSQUE } from '../planning/prayerPlanner.js';
+import { mosqueCredit } from './views/mosque.js';
 import { PROFILE_FORMS } from './views/profile.js';
 
 const minutes = (name, label, v, std) => field({ name, label, type: 'number', attrs: 'min="0" max="600"', placeholder: `${std}`, cls: 'half' }, v);
@@ -89,7 +91,7 @@ const HOWTO = {
   appointment: 'Eigener Termin.', training: 'Alle Übungen mit Bildern und Anleitung findest du im Training.', short: 'Acht Minuten ohne Geräte: aufwärmen, sechs Übungen, kurz dehnen. Freiwillig, nur wenn du dich fit fühlst.',
   prayer: 'Nimm dir Zeit. Das Training plant um die Gebete herum.'
 };
-export function taskSheet(item) {
+export function taskSheet(item, mosque = null) {
   const key = item.date + '|' + item.id, fixed = ['ride', 'work', 'workend', 'home', 'appointment', 'prayer'].includes(item.kind);
   const how = item.kind === 'meal' ? (item.togo ? 'Diese Mahlzeit fällt in den Dienst. Bereite sie vorher zu und nimm sie mit.' : 'In Ruhe essen, möglichst nicht nebenbei.') : HOWTO[item.kind] ?? '';
   return {
@@ -98,13 +100,13 @@ export function taskSheet(item) {
       ${item.kind === 'meal' ? row({ ic: 'utensils', label: 'Rezept wählen oder ansehen', action: `meal-recipe:${item.meal}` }) : ''}
       ${item.kind === 'training' ? row({ ic: 'play', label: 'Zum Training', action: `gym:${item.date}` }) : ''}${item.kind === 'wake' ? row({ ic: 'sun', label: 'Check-in öffnen', action: `checkin:${item.date}` }) : ''}
       ${item.kind === 'short' ? row({ ic: 'play', label: 'Zum Kurzprogramm', action: `gym:${item.date}|short` }) : ''}
-      ${item.kind === 'prayer' ? secondary('Gebetszeiten einstellen', 'edit:prayer', 'edit') : fixed ? `<p class="muted">Diese Zeit kommt aus deinem Kalender. Ändere sie dort.</p>${secondary('Im Kalender öffnen', 'day:' + item.date, 'calendar')}` : item.status === 'done' ? '' : `<div class="move">${field({ name: 'time', label: 'Uhrzeit verschieben', type: 'time', required: true, hint: 'Verschobene Einträge bleiben fixiert, bis du sie zurücksetzt.' }, item.time)}<button class="btn secondary">${icon('clock', 20)}<span>Verschieben</span></button></div>`}
+      ${item.kind === 'prayer' ? (mosque && item.sub?.startsWith(FROM_MOSQUE) ? mosqueCredit(mosque) + secondary('Deine Moschee', 'page:mosque', 'prayer') : secondary('Gebetszeiten einstellen', 'edit:prayer', 'edit')) : fixed ? `<p class="muted">Diese Zeit kommt aus deinem Kalender. Ändere sie dort.</p>${secondary('Im Kalender öffnen', 'day:' + item.date, 'calendar')}` : item.status === 'done' ? '' : `<div class="move">${field({ name: 'time', label: 'Uhrzeit verschieben', type: 'time', required: true, hint: 'Verschobene Einträge bleiben fixiert, bis du sie zurücksetzt.' }, item.time)}<button class="btn secondary">${icon('clock', 20)}<span>Verschieben</span></button></div>`}
       ${item.pinned || item.status ? secondary('Zurücksetzen', 'task-reset:' + key, 'undo') : ''}<p class="form-error" role="alert" hidden></p>`,
     footer: item.status === 'done' ? '' : `${item.status === 'skipped' || fixed ? '' : secondary('Überspringen', 'task-skip:' + key, 'skip')}${primary('Erledigt', 'task-done:' + key, 'check')}`
   };
 }
 
-export function previewSheet({ label, preview, alternative, canAdjust }) {
+export function previewSheet({ label, preview, alternative, canAdjust, mosque }) {
   const { days, conflicts, blocked } = preview, order = { error: 0, warn: 1, info: 2 };
   const shown = days.slice(0, 14);
   return {
@@ -114,7 +116,7 @@ export function previewSheet({ label, preview, alternative, canAdjust }) {
       ${blocked ? `<p>So kann der Plan nicht übernommen werden. Ändere die Zeiten oder den Tag.</p>${alternative ? secondary(`Auf ${fmtDay(alternative)} legen`, 'use-alternative:' + alternative, 'calendar') : ''}`
         : shown.map(d => `<section class="diff"><h3 class="h3">${fmtDay(d.date)}</h3><dl>${d.rows.map(r => `<div class="${r.type}"><dt>${esc(r.label)}</dt><dd>${r.type === 'moved' ? `<s>${esc(r.from)}</s><span aria-label="neu">→</span><b>${esc(r.to)}</b>` : r.type === 'new' ? `<b>Neu um ${r.to}</b>` : `<s>${r.from}</s><b class="gone-t">Entfällt</b>`}</dd></div>`).join('')}</dl></section>`).join('')
           || '<p>An deinen Tageszeiten ändert sich nichts.</p>'}
-      ${days.length > shown.length && !blocked ? `<p class="muted">und ${days.length - shown.length} weitere Tage</p>` : ''}${blocked ? '' : '<p class="muted">Erledigtes bleibt unverändert. Es wird kein Wecker gestellt.</p>'}`,
+      ${days.length > shown.length && !blocked ? `<p class="muted">und ${days.length - shown.length} weitere Tage</p>` : ''}${blocked ? '' : '<p class="muted">Erledigtes bleibt unverändert. Es wird kein Wecker gestellt.</p>'}${mosque ? mosqueCredit(mosque) : ''}`,
     footer: `${blocked ? '' : primary('Änderungen übernehmen', 'apply', 'check')}<div class="pair">${canAdjust ? secondary('Anpassen', 'adjust', 'edit') : ''}${secondary('Abbrechen', 'close')}</div>`
   };
 }

@@ -40,6 +40,7 @@ export const emptyState = () => ({
   version: SCHEMA_VERSION,
   profile: emptyProfile(),
   onboarded: false, sample: false,
+  mosque: null, // gewählte Moschee mit ihren Zeiten, siehe integrations/masjidbox.js
   events: [], locations: [],
   checkins: {}, tasks: {}, logs: {}, meals: {}, water: {}, history: {}, ladder: {},
   reminders: {

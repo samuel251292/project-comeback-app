@@ -6,6 +6,7 @@ import { INTOLERANCES, recipeById } from '../data/recipes.js';
 import { EQUIPMENT, SPORTS, ZONES, exerciseById } from '../data/exercises.js';
 import { FOCUS } from '../planning/programPlanner.js';
 import { CITIES, PRAYER_METHODS } from '../planning/prayerPlanner.js';
+import { cleanMosque } from '../integrations/masjidbox.js';
 import { isDate, isTime, isZone } from '../core/time.js';
 
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -106,7 +107,7 @@ export function validateState(raw) {
   const unique = arr => [...new Map(arr.map(x => [x.id, x])).values()];
   const base = emptyState(), rem = isObj(raw.reminders) ? raw.reminders : {};
   const state = {
-    ...base, profile: cleanProfile(raw.profile), onboarded: !!raw.onboarded, sample: !!raw.sample,
+    ...base, profile: cleanProfile(raw.profile), onboarded: !!raw.onboarded, sample: !!raw.sample, mosque: cleanMosque(raw.mosque),
     events: unique(many(raw.events, cleanEvent)), locations: unique(many(raw.locations, cleanLocation)),
     checkins: byDate(raw.checkins, cleanCheck, drop), tasks: byDate(raw.tasks, cleanTasks, drop), logs: byDate(raw.logs, cleanLog, drop),
     meals: byDate(raw.meals, cleanMeals, drop), water: byDate(raw.water, v => num(v, 0, 99), drop), history: byDate(raw.history, cleanHistory, drop),
@@ -121,7 +122,7 @@ export function validateState(raw) {
   };
   if (isObj(raw.undo) && Array.isArray(raw.undo.events)) state.undo = {
     label: text(raw.undo.label, 160), events: raw.undo.events.map(cleanEvent).filter(Boolean),
-    locations: list(raw.undo.locations).map(cleanLocation).filter(Boolean), profile: cleanProfile(raw.undo.profile)
+    locations: list(raw.undo.locations).map(cleanLocation).filter(Boolean), profile: cleanProfile(raw.undo.profile), mosque: cleanMosque(raw.undo.mosque)
   };
   return { state, dropped };
 }

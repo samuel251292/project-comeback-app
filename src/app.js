@@ -8,6 +8,9 @@ import { createPlanner, freezeHistory, nextAction } from './planning/scheduleEng
 import { findAlternative, previewChange } from './planning/changePreview.js';
 import { mealChoice } from './planning/nutritionPlanner.js';
 import { createStore, browserAdapter } from './storage/store.js';
+import { createMasjidbox, mosqueErrorText, mosqueSearchReady } from './integrations/masjidbox.js';
+import { CITIES, FROM_MOSQUE } from './planning/prayerPlanner.js';
+import { mosqueSheet, mosqueView } from './ui/views/mosque.js';
 import { cleanProfile, cleanEvent, cleanLocation } from './storage/schema.js';
 import { remindersBetween, reminderText } from './reminders/reminders.js';
 import { webNotifier } from './reminders/notifier.js';
@@ -16,7 +19,7 @@ import { btn, esc, field, icon, normalizeTime } from './ui/components.js';
 import { answer, closeSheet, confirmDialog, focusBack, focusKey, initDialogs, openSheet, toast } from './ui/dialog.js';
 import { checkEvent, customForm, eventForm, eventSummary, locationForm, previewSheet, profileForm, readEvent, readProfile, taskSheet } from './ui/sheets.js';
 import { homeView } from './ui/views/home.js';
-import { countdown } from './ui/views/timeline.js';
+import { countdown, mosqueNote } from './ui/views/timeline.js';
 import { calendarView, locationsView } from './ui/views/calendar.js';
 import { callText, clockText, exerciseSheet, feedbackForm, finishView, libraryView, ringOffset, timerView, trainingView } from './ui/views/training.js';
 import { exerciseById, ZONES } from './data/exercises.js';
@@ -49,12 +52,12 @@ function propose(label, change, { adjust = null, single = null, done = 'Gespeich
   pending = { label, next, core: preview.core, adjust, single, done };
   if (!preview.days.length && !preview.conflicts.length) return apply();
   const alternative = preview.blocked && single ? findAlternative(state, single, createPlanner) : null;
-  openSheet(previewSheet({ label, preview, alternative, canAdjust: !!adjust }));
+  openSheet(previewSheet({ label, preview, alternative, canAdjust: !!adjust, mosque: next.profile.prayer.on && (next.mosque ?? state.mosque) }));
 }
 function apply() {
   const { next, core, label, done } = pending, history = { ...next.history };
   for (const d of core) delete history[d]; // nur der ausdrücklich geänderte Tag wird neu berechnet
-  commit({ ...next, history, undo: { label, events: state.events, locations: state.locations, profile: state.profile } });
+  commit({ ...next, history, undo: { label, events: state.events, locations: state.locations, profile: state.profile, mosque: state.mosque } });
   pending = null; draft = null;
   closeSheet(); render();
   toast(done, { action: 'undo', label: 'Rückgängig' });
@@ -69,18 +72,18 @@ const record = (item, o) => ({ status: null, pinned: !!item.pinned, time: item.t
 function markDone(item) { setTask(item.date, item.id, record(item, { status: 'done' })); }
 
 // ---- Zeichnen ----
-const PARENT = { library: 'gym', recipe: 'food', calendar: 'home', checkin: 'home', result: 'home', locations: 'calendar', reminders: 'profile', data: 'profile', progress: 'profile' };
+const PARENT = { library: 'gym', recipe: 'food', calendar: 'home', checkin: 'home', result: 'home', locations: 'calendar', reminders: 'profile', data: 'profile', progress: 'profile', mosque: 'profile' };
 const TABS = [['home', 'home', 'Heute'], ['gym', 'dumbbell', 'Training'], ['food', 'apple', 'Ernährung'], ['profile', 'user', 'Profil'], ['calendar', 'calendar', 'Kalender']];
 let drawnPage = null;
 /** Hinweis während der Einheit, wenn ein Gebet bevorsteht. */
 function prayerNote(now) {
   const p = session && planner.prayers(today()).find(x => x.ms > now && x.ms - now < 10 * MIN);
-  return p ? `${p.title} um ${localParts(p.ms, state.profile.timezone).time} Uhr. Die Einheit pausiert dann von selbst.` : '';
+  return p ? `${p.title} um ${localParts(p.ms, state.profile.timezone).time} Uhr. Die Einheit pausiert dann von selbst.${mosqueNote(planner, [{ kind: 'prayer', ...p }])}` : '';
 }
 function currentView(ctx) {
   if (!state.onboarded) return ui.page === 'data' ? dataView(ctx) : welcomeView(ctx);
   if (session && (ui.page === 'gym' || ui.page === 'timer')) return timer.isFinished(session) ? finishView(ctx) : timerView(ctx);
-  return ({ home: homeView, calendar: calendarView, gym: trainingView, library: libraryView, food: foodView, recipe: recipeView, checkin: checkinView, result: checkinResult, profile: profileView, progress: progressView, reminders: remindersView, data: dataView, locations: locationsView }[ui.page] ?? homeView)(ctx);
+  return ({ home: homeView, calendar: calendarView, gym: trainingView, library: libraryView, food: foodView, recipe: recipeView, checkin: checkinView, result: checkinResult, profile: profileView, progress: progressView, reminders: remindersView, data: dataView, locations: locationsView, mosque: mosqueView }[ui.page] ?? homeView)(ctx);
 }
 function render() {
   const now = Date.now(), t = today(), active = !!session && ui.page === 'gym', running = active && !timer.isFinished(session);
@@ -193,6 +196,30 @@ function checkReminders() {
   if (due.length && !$('#sheet').open && ui.page !== 'checkin') render();
 }
 
+// ---- Moschee ----
+const masjidbox = createMasjidbox();
+let mosqueTry = 0;
+/** Lädt die Zeiten der gewählten Moschee neu, von selbst höchstens einmal am Tag. */
+async function refreshMosque(asked = false) {
+  const m = state.mosque, now = Date.now();
+  if (!m || !mosqueSearchReady() || !asked && (!state.profile.prayer.on || now - m.fetchedAt < 24 * 3600000 || now < mosqueTry)) return;
+  mosqueTry = now + 3600000;
+  try {
+    const next = await masjidbox.times(m);
+    if (state.mosque?.id !== m.id) return;
+    freeze();
+    patch({ mosque: { ...next, fetchedAt: Date.now() } });
+    if (asked) toast(Object.keys(next.days).length ? 'Zeiten aktualisiert.' : 'Die Moschee hat keine eigenen Zeiten mehr hinterlegt. Die App rechnet selbst.');
+  } catch (e) {
+    if (e.code === 'MASJID_NOT_FOUND' && state.mosque?.id === m.id) { // Bedingung des Anbieters: Moschee und Zeiten löschen
+      const history = Object.fromEntries(Object.entries(state.history).map(([d, l]) => [d, l.filter(i => !(i.kind === 'prayer' && i.sub?.startsWith(FROM_MOSQUE)))]));
+      patch({ mosque: null, history, undo: state.undo ? { ...state.undo, mosque: null } : null });
+      toast('Deine Moschee ist bei Masjidbox nicht mehr eingetragen. Die App rechnet die Zeiten jetzt selbst.');
+    } else { if (e.wait) mosqueTry = Date.now() + e.wait * 1000; if (asked) toast(mosqueErrorText(e)); return; }
+  }
+  if (asked || !$('#sheet').open && ui.page !== 'checkin' && !document.activeElement?.matches?.('input,select,textarea')) render();
+}
+
 // ---- Daten ----
 async function replaceState(next, text) {
   if (state.onboarded) {
@@ -219,7 +246,7 @@ async function importText(text) {
 
 // ---- Aktionen (data-a="name:argument") ----
 const actions = {
-  page: p => go(p, p === 'gym' ? { short: false, multi: null } : p === 'home' ? { date: today(), multi: null } : p === 'calendar' ? {} : { multi: null }),
+  page: p => { closeSheet(); go(p, p === 'gym' ? { short: false, multi: null } : p === 'home' ? { date: today(), multi: null } : p === 'calendar' ? {} : { multi: null }); },
   select: d => { ui.page === 'home' ? Object.assign(ui, { date: clampDate(d) }) : go('home', { date: clampDate(d) }); render(); },
   'select-home': d => go('home', { date: d, multi: null }),
   gym: arg => { const [d, short] = arg.split('|'); closeSheet(); go('gym', { date: d, short: !!short }); },
@@ -250,7 +277,7 @@ const actions = {
   },
   apply, adjust: () => pending.adjust(),
   'use-alternative': d => { draft.event.date = d; ui.date = d; const saved = cleanEvent(draft.event); propose(`${saved.title}: ${fmtDay(d)}`, { events: [...state.events.filter(x => x.id !== saved.id), saved] }, { adjust: showEvent, single: saved, done: 'Eintrag gespeichert.' }); },
-  undo: () => { if (!state.undo) return toast('Es gibt nichts rückgängig zu machen.'); const { events, locations, profile } = state.undo; patch({ events, locations, profile: { ...profile, stage: state.profile.stage }, undo: null }); render(); toast('Letzte Änderung rückgängig gemacht.'); },
+  undo: () => { if (!state.undo) return toast('Es gibt nichts rückgängig zu machen.'); const { events, locations, profile, mosque = null } = state.undo; patch({ events, locations, mosque, profile: { ...profile, stage: state.profile.stage }, undo: null }); render(); toast('Letzte Änderung rückgängig gemacht.'); },
   close: () => { pending = null; closeSheet(); }, ask: answer,
   location: id => { const l = state.locations.find(x => x.id === id) ?? { id: uid(), name: '', address: '', travelTo: null, travelHome: null, buffer: 0, officialStart: '', officialEnd: '', actualStart: '', actualEnd: '', notes: '' }; draft = { location: l }; openSheet(locationForm(l, id === 'new')); },
   'location-delete': async () => {
@@ -259,7 +286,7 @@ const actions = {
     propose(`${l.name} gelöscht`, { locations: state.locations.filter(x => x.id !== l.id), events: state.events.map(e => e.locationId === l.id ? { ...e, locationId: '' } : e) }, { done: 'Einsatzort gelöscht.' });
   },
   toggle: key => { const i = findItem(key); if (!i) return; if (i.status === 'done') setTask(i.date, i.id, i.pinned ? record(i, {}) : null); else if (i.kind === 'training') return go('gym', { date: i.date, short: false }); else markDone(i); render(); },
-  task: key => { const i = findItem(key); if (i) { draft = { task: i }; openSheet(taskSheet(i)); } },
+  task: key => { const i = findItem(key); if (i) { draft = { task: i }; openSheet(taskSheet(i, state.mosque)); } },
   'task-done': key => { const i = findItem(key); if (i.kind === 'training' && !state.logs[i.date]) { closeSheet(); return go('gym', { date: i.date, short: false }); } markDone(i); closeSheet(); render(); toast('Erledigt.'); },
   'task-skip': key => { const i = findItem(key); setTask(i.date, i.id, record(i, { status: 'skipped' })); closeSheet(); render(); toast('Übersprungen. Das ist in Ordnung.'); },
   'task-reset': key => { const i = findItem(key); setTask(i.date, i.id, null); closeSheet(); render(); },
@@ -299,6 +326,18 @@ const actions = {
   restore: async () => { try { await replaceState({ ...store.restoreBackup(), onboarded: true }, 'Sicherung geladen.'); } catch (e) { toast('Diese Sicherung ist nicht lesbar: ' + esc(e.message)); } },
   'load-sample': () => replaceState(sampleState(), 'Beispielprofil geladen.'),
   wipe: async () => { if (!await confirmDialog({ title: 'Alle Daten löschen?', text: 'Dienste, Profil, Check-ins, Trainings und Sicherungen werden endgültig von diesem Gerät gelöscht. Das lässt sich nicht rückgängig machen.', yes: 'Endgültig löschen', danger: true })) return; setSession(null); store.wipe(); state = emptyState(); planner = createPlanner(state); go('home'); toast('Alle Daten gelöscht.'); },
+  'mosque-open': async id => {
+    const m = ui.mosques?.list?.find(x => x.id === id); if (!m) return;
+    toast('Zeiten werden geladen …');
+    try { const full = await masjidbox.times(m); if (ui.page !== 'mosque') return; draft = { mosque: full }; toast('Zeiten geladen.'); openSheet(mosqueSheet(full, today())); } catch (e) { toast(mosqueErrorText(e)); }
+  },
+  'mosque-pick': () => {
+    const { km, ...m } = draft.mosque, city = ui.mosques?.place || state.profile.prayer.city;
+    propose(m.name, { mosque: { ...m, fetchedAt: Date.now() }, profile: { ...state.profile, prayer: { ...state.profile.prayer, on: true, city } } }, { done: 'Deine Moschee ist eingestellt.' });
+  },
+  'mosque-refresh': () => refreshMosque(true),
+  'mosque-remove': async () => { if (await confirmDialog({ title: 'Moschee entfernen?', text: 'Danach rechnet die App die Gebetszeiten wieder selbst.', yes: 'Entfernen' })) propose('Moschee entfernt', { mosque: null }, { done: 'Moschee entfernt.' }); },
+  'mosque-suggest': async () => { try { const url = await masjidbox.suggestLink(); openSheet({ title: 'Moschee eintragen', kind: 'center', body: `<p>Auf der Seite von Masjidbox kannst du eine fehlende Moschee vorschlagen. Es kann dauern, bis sie hier erscheint.</p><a class="btn primary" href="${esc(url)}" target="_blank" rel="noopener"><span>Zu Masjidbox</span>${icon('right', 20)}</a>` }); } catch (e) { toast(mosqueErrorText(e)); } },
   'start-own': () => openSheet(startForm(emptyState().profile))
 };
 const START_FIELDS = [['personal', 'name'], ['work', 'workStyle'], ['sleep', 'sleepMin'], ['sleep', 'wakeTime'], ['work', 'travelMin'], ['goals', 'goals'], ['goals', 'trainingGoal'], ['gear', 'equipment'], ['gear', 'sports'], ['gear', 'spare'], ['diet', 'diet.halal']];
@@ -308,6 +347,17 @@ function startForm(p) {
 }
 
 const submits = {
+  'mosque-search': async form => {
+    const q = new FormData(form).get('q').trim(), same = v => v.toLocaleLowerCase('de');
+    if (!q) return showError(form, 'Bitte einen Ort oder Namen eintragen.');
+    const place = Object.keys(CITIES).find(k => k !== 'custom' && same(CITIES[k][0]) === same(q)) ?? '', run = { label: q, place, busy: true, list: [] };
+    ui.mosques = run; render();
+    let found;
+    try { found = { list: place ? await masjidbox.nearby(CITIES[place][1], CITIES[place][2]) : await masjidbox.search(q) }; } catch (e) { found = { list: [], error: mosqueErrorText(e) }; }
+    if (ui.mosques !== run) return; // inzwischen läuft eine neuere Suche
+    ui.mosques = { label: q, place, ...found };
+    if (ui.page === 'mosque') { render(); $('#mres')?.focus({ preventScroll: true }); $('#mres')?.scrollIntoView({ block: 'nearest' }); }
+  },
   'import-text': async form => { try { await importText(new FormData(form).get('text')); closeSheet(); } catch (e) { showError(form, 'Import nicht möglich: ' + e.message); } },
   event: saveEvent,
   location: form => {
@@ -429,6 +479,7 @@ function minute(force) {
   const t = today();
   if (t !== lastToday) { if (ui.date === lastToday) ui.date = t; lastToday = t; freeze(); force = true; }
   checkReminders();
+  refreshMosque();
   const busy = $('#sheet').open || $('#ask').open || document.activeElement?.matches?.('input,select,textarea');
   if (!busy && (ui.page === 'home' || force && ui.page === 'gym')) render();
   else for (const el of document.querySelectorAll('[data-count]')) el.textContent = countdown(+el.dataset.count, Date.now());

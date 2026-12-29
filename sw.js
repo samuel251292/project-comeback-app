@@ -1,6 +1,6 @@
 // Offline-Betrieb: beim ersten Besuch alles speichern, danach Netz zuerst, sonst Kopie.
 // Die Dateiliste wird in tests/files.test.mjs gegen das Projekt geprüft.
-const CACHE = 'comeback-0.4.0';
+const CACHE = 'comeback-0.5.0';
 const FILES = [
   "./",
   "index.html",
@@ -15,6 +15,8 @@ const FILES = [
   "src/data/repdbExercises.js",
   "src/data/sampleProfile.js",
   "src/data/trainingProgram.js",
+  "src/integrations/masjidbox.js",
+  "src/integrations/masjidboxKey.js",
   "src/integrations/towero.js",
   "src/planning/changePreview.js",
   "src/planning/conflictResolver.js",
@@ -39,6 +41,7 @@ const FILES = [
   "src/ui/views/checkin.js",
   "src/ui/views/food.js",
   "src/ui/views/home.js",
+  "src/ui/views/mosque.js",
   "src/ui/views/profile.js",
   "src/ui/views/timeline.js",
   "src/ui/views/training.js",

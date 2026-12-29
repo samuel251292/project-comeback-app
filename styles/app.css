@@ -200,3 +200,7 @@ dialog{border:1px solid rgba(255,255,255,.12);background:var(--bg-2);color:var(-
 @media(max-height:520px) and (orientation:landscape){.timer-figure{display:none}.timer-body>.reps{grid-column:1;grid-row:1/9;margin:0}.timer-body>.session-bar{grid-column:1/-1;grid-row:auto}.timer-body>.ring{grid-row:2/11}.timer-body>.reps{grid-row:2/11}.timer .cue{min-height:0}}
 .timer .pair{grid-template-columns:repeat(2,minmax(0,1fr))}.ex-pair>.ex:only-child{aspect-ratio:1.6}
 @media(max-width:300px){.timer .pair{grid-template-columns:1fr}}
+/* Zeiten der Moschee */
+.times{width:100%;border-collapse:collapse;margin:14px 0;font-variant-numeric:tabular-nums}.times caption{text-align:left;color:var(--text-2);padding-bottom:6px}
+.times th,.times td{padding:11px 8px 11px 0;text-align:left;border-bottom:1px solid rgba(255,255,255,.1);font-weight:600;overflow-wrap:anywhere}.times thead th{color:var(--text-2);font-size:.875rem;font-weight:400}.times td:last-child{color:var(--text-2);font-weight:400}
+.credit{margin-top:14px;overflow-wrap:anywhere}.credit a{display:inline-block;padding:3px 0}#mres:focus{outline:none}
