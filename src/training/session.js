@@ -16,7 +16,7 @@ export function catchUp(s, now) {
   while (!cur.paused && !isFinished(cur) && isTimed(cur) && now >= cur.end) cur = begin(note(cur, currentStep(cur), currentStep(cur).sec), cur.end);
   return cur;
 }
-export const pause = (s, now) => s.paused ? s : { ...s, paused: true, left: isTimed(s) ? remaining(s, now) : 0, pausedAt: now };
+export const pause = (s, now) => s.paused ? s : { ...s, paused: true, left: isTimed(s) ? remaining(s, now) : s.end - now, pausedAt: now };
 export const resume = (s, now) => s.paused ? { ...s, paused: false, end: now + s.left, pausedMs: (s.pausedMs || 0) + (now - (s.pausedAt || now)) } : s;
 /** Satz mit den geschafften Wiederholungen abschließen. */
 export const completeSet = (s, now, reps) => { const r = resume(s, now); return begin(note(r, currentStep(r), reps), now); };

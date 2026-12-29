@@ -33,7 +33,8 @@ export const emptyProfile = () => ({
   restStart: '', restEnd: '',
   diet: { halal: false, vegetarian: false, vegan: false, intolerances: [], exclude: [] },
   prayer: { on: false, city: 'wien', lat: null, lon: null, method: 'MuslimWorldLeague', madhab: 'shafi', fajr: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0 },
-  hydration: false, hydrationGoal: 8, sound: true
+  hydration: false, hydrationGoal: 8, sound: true,
+  coach: { on: true, tips: true, tempo: 'normal', voice: '' }
 });
 
 export const emptyState = () => ({

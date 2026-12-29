@@ -1,6 +1,7 @@
 // Prüft gespeicherte oder importierte Daten. Ungültige Einträge werden verworfen und gemeldet.
 import { SCHEMA_VERSION, EVENT_TYPES, GOALS, REMINDER_TYPES, emptyState } from '../data/defaults.js';
 import { COMPLAINTS } from '../planning/recoveryPlanner.js';
+import { TEMPO } from '../training/coach.js';
 import { STAGES } from '../data/trainingProgram.js';
 import { INTOLERANCES, recipeById } from '../data/recipes.js';
 import { EQUIPMENT, SPORTS, ZONES, exerciseById } from '../data/exercises.js';
@@ -61,7 +62,8 @@ export function cleanProfile(p = {}) {
       halal: !!diet.halal, vegetarian: !!diet.vegetarian, vegan: !!diet.vegan,
       intolerances: list(diet.intolerances).filter(i => INTOLERANCES[i]), exclude: list(diet.exclude).map(x => text(x, 40).trim()).filter(Boolean).slice(0, 30)
     },
-    hydration: !!p.hydration, hydrationGoal: num(p.hydrationGoal, 1, 30, d.hydrationGoal), sound: p.sound !== false
+    hydration: !!p.hydration, hydrationGoal: num(p.hydrationGoal, 1, 30, d.hydrationGoal), sound: p.sound !== false,
+    coach: { on: p.coach?.on !== false, tips: p.coach?.tips !== false, tempo: TEMPO[p.coach?.tempo] ? p.coach.tempo : 'normal', voice: text(p.coach?.voice) }
   };
 }
 const byDate = (src, fn, drop) => {

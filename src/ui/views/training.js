@@ -6,6 +6,7 @@ import { EQUIPMENT, EXERCISES, PATTERNS, ZONES, exerciseById } from '../../data/
 import { stageAdvice } from '../../planning/trainingPlanner.js';
 import { blockedBy, exerciseHistory, fitting, FOCUS, harderOption, impactBlocked, unitSummary } from '../../planning/programPlanner.js';
 import { OUTCOMES } from '../../planning/recoveryPlanner.js';
+import { repCount } from '../../training/coach.js';
 import { currentStep, isTimed, nextWork, remaining, stepMs } from '../../training/session.js';
 
 export const amountText = (ex, goal, uni) => `${goal} ${ex.unit === 's' ? 'Sek.' : 'Wdh.'}${uni ? ' je Seite' : ''}`;
@@ -65,7 +66,7 @@ export function trainingView({ planner, ui, today }) {
   return pane(unit.focus === 'fight' ? 'wraps' : 'rope', title(`${date === today ? 'Heute' : fmtDay(date)} · Stufe ${unit.stage}${unit.reduced ? ' reduziert' : ''} · ca. ${unit.minutes} Minuten`, unit.title), `
     ${date > today ? notice('Dieser Tag liegt in der Zukunft. Du kannst die Einheit ausprobieren. Beim Speichern zählt sie für diesen Tag.') : ''}${adviceBox}
     ${p.spare.length ? notice(`<b>Geschont: ${p.spare.map(z => ZONES[z]).join(', ')}.</b> Stark belastende Übungen sind ausgelassen.${impactBlocked(p) && p.sports.includes('rope') ? ' Seilspringen ist deshalb pausiert. Nach ärztlicher Freigabe kannst du es unter „Geräte und Vorlieben“ einschalten.' : ''}`) : ''}
-    ${notice(SAFETY_NOTE, 'warn')}${primary('Training starten', 'start', 'play')}${unitList(unit)}`);
+    ${notice(SAFETY_NOTE, 'warn')}${primary('Training starten', 'start', 'play')}${row({ ic: p.coach.on ? 'voice' : 'mute', label: 'Coach-Stimme', sub: p.coach.on ? 'Sagt an und zählt mit' : 'Ausgeschaltet', action: 'edit:coach' })}${unitList(unit)}`);
 }
 
 const REASON = { equip: 'Gerät fehlt', impact: 'Sprünge pausiert' };
@@ -96,7 +97,13 @@ export const clockText = (s, now) => { const sec = Math.ceil(remaining(s, now) /
 export const ringOffset = (s, now) => stepMs(s) ? 1 - remaining(s, now) / stepMs(s) : 0;
 /** Angesagte Kombination, wechselt alle zehn Sekunden. */
 export const callText = (s, now) => { const st = currentStep(s), list = exerciseById(st?.ex)?.calls; return st?.calls && list ? list[Math.floor((stepMs(s) - remaining(s, now)) / 10000) % list.length] : ''; };
-export function timerView({ session: s, now, ui, prayer }) {
+/** Mitgezählte Wiederholung am Bildschirm. */
+export function countText(s, now, coach) {
+  const c = coach.on ? repCount(s, now, coach.tempo) : null, st = currentStep(s);
+  return !c ? '' : `${st.uni ? `Seite ${c.side}: ` : ''}${c.n ? `${c.n} von ${st.goal}` : 'Bereit machen'}`;
+}
+export function timerView({ planner, session: s, now, ui, prayer }) {
+  const { coach } = planner.state.profile;
   const st = currentStep(s), next = nextWork(s), resting = st.t === 'rest', ex = exerciseById(resting ? next?.ex ?? 'march' : st.ex), done = s.step / s.unit.steps.length;
   const head = st.round ? `Runde ${st.round} von ${st.rounds}` : st.set ? `Satz ${st.set} von ${st.sets}` : resting ? 'Pause' : st.block === 'Aufwärmen' ? 'Vorbereitung' : st.block;
   const nextEx = next && exerciseById(next.ex), then = nextEx ? `${nextEx.name}${next.t === 'reps' ? ` · ${amountText(nextEx, next.goal, next.uni)}` : ` · ${next.sec} Sek.`}` : 'Geschafft';
@@ -105,8 +112,8 @@ export function timerView({ session: s, now, ui, prayer }) {
   const pauseText = s.paused && ui.pauseReason ? notice(ui.pauseReason) : prayer ? notice(prayer) : '';
   return `<section class="timer ${st.work ? 'work' : ''}"><div class="timer-figure">${exFigure(ex, resting ? 'dim' : '')}</div><div class="timer-body">
     <div class="session-bar" role="progressbar" aria-label="Fortschritt der Einheit" aria-valuemin="0" aria-valuemax="${s.unit.steps.length}" aria-valuenow="${s.step}"><span style="transform:scaleX(${done})"></span></div>
-    <p class="eyebrow">${head}</p><h1 class="h1" aria-live="assertive">${resting ? 'Durchatmen' : ex.name}${st.side ? ` <small class="side">${st.side}</small>` : ''}</h1>
-    ${st.calls ? `<p class="call" id="call" aria-live="off">${callText(s, now)}</p>` : ''}${isTimed(s) ? ring : reps}
+    <div class="timer-top"><p class="eyebrow">${head}</p>${btn(icon(coach.on ? 'voice' : 'mute'), 'coach-toggle', 'icon-btn', `aria-label="Coach-Stimme" aria-pressed="${coach.on}"`)}</div><h1 class="h1" aria-live="assertive">${resting ? 'Durchatmen' : ex.name}${st.side ? ` <small class="side">${st.side}</small>` : ''}</h1>
+    ${st.calls ? `<p class="call" id="call" aria-live="off">${callText(s, now)}</p>` : ''}${isTimed(s) ? ring : `${coach.on ? `<p class="call" id="count" aria-hidden="true">${countText(s, now, coach)}</p>` : ''}${reps}`}
     <p class="cue">${resting ? '' : esc(st.note ?? ex.tips[0] ?? ex.how[0])}</p><p class="muted">${resting ? 'Als Nächstes' : 'Danach'} · ${then}</p>${pauseText}
     ${isTimed(s) || s.paused ? primary(s.paused ? 'Fortsetzen' : 'Pause', 'pause', s.paused ? 'play' : 'pause') : primary('Satz geschafft', 'set-done', 'check')}
     <div class="pair">${secondary('Anleitung', 'exercise:' + ex.id, 'info')}${secondary(resting ? 'Weiter' : st.slot ? 'Übung auslassen' : 'Überspringen', st.slot && !resting ? 'skip-exercise' : 'skip', 'skip')}${isTimed(s) ? '' : secondary('Pause', 'pause', 'pause')}${secondary('Beenden', 'abort', 'x')}</div></div></section>`;

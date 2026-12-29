@@ -7,6 +7,7 @@ import { EQUIPMENT, SPORTS, ZONES } from '../../data/exercises.js';
 import { FOCUS } from '../../planning/programPlanner.js';
 import { CITIES, PRAYERS, PRAYER_METHODS } from '../../planning/prayerPlanner.js';
 import { mosqueSearchReady } from '../../integrations/masjidbox.js';
+import { localVoices } from '../../training/voice.js';
 import { credit } from './training.js';
 import { progress } from '../../planning/scheduleEngine.js';
 import { remindersBetween, reminderText } from '../../reminders/reminders.js';
@@ -37,6 +38,12 @@ export const PROFILE_FORMS = {
     n('prayer.lat', 'Breitengrad (nur bei eigenen Koordinaten)', -65, 65, { step: 'any' }), n('prayer.lon', 'Längengrad (nur bei eigenen Koordinaten)', -180, 180, { step: 'any' }),
     { name: 'prayer.method', label: 'Berechnung', type: 'select', options: Object.entries(PRAYER_METHODS) }, { name: 'prayer.madhab', label: 'Asr', type: 'choice', options: [['shafi', 'Standard'], ['hanafi', 'Hanafi']] },
     ...Object.entries(PRAYERS).map(([k, t]) => n('prayer.' + k, `${t}: Korrektur in Minuten`, -60, 60, { required: true }))] },
+  coach: { title: 'Coach-Stimme', action: 'coach-test', actionLabel: 'Probe hören',
+    get intro() { return localVoices().length ? 'Der Coach sagt Übungen an, zählt in Echtzeit mit und gibt Technik-Tipps. Während er etwas erklärt, läuft die Zählung still weiter.' : 'Auf diesem Gerät ist keine deutsche Stimme installiert. Du kannst sie in den Geräteeinstellungen unter Sprachausgabe laden. Bis dahin zählt der Coach nur am Bildschirm.'; },
+    get fields() { return [
+      { name: 'coach.on', label: 'Coach-Stimme im Training', type: 'check' }, { name: 'coach.tips', label: 'Technik-Tipps ansagen', type: 'check' },
+      { name: 'coach.tempo', label: 'Tempo bei Wiederholungen', type: 'choice', options: [['slow', 'Langsam'], ['normal', 'Normal'], ['fast', 'Zügig']], hint: 'Langsam 4,5, normal 3,5, zügig 2,5 Sekunden pro Wiederholung.' },
+      { name: 'coach.voice', label: 'Stimme', type: 'select', options: [['', 'Automatisch'], ...localVoices().map(v => [v.voiceURI, v.name])], hint: 'Nur Stimmen, die auf deinem Gerät laufen. Es wird nichts ins Internet gesendet.' }]; } },
   work: { title: 'Arbeit und Alltag', fields: [
     { name: 'workStyle', label: 'Arbeitsweise', type: 'choice', options: [['shift', 'Schichtarbeit'], ['regular', 'Regelmäßige Arbeitszeiten']] },
     n('travelMin', 'Übliche Fahrzeit in Minuten', 0, 600, { required: true, hint: 'Gilt, wenn beim Einsatzort nichts eingetragen ist.' }), n('prepMin', 'Vorbereitung vor der Abfahrt in Minuten', 0, 240, { required: true }),
@@ -66,13 +73,14 @@ export function profileView({ planner, today }) {
     ${row({ ic: 'user', label: 'Persönliche Daten', sub: [p.heightCm && p.heightCm + ' cm', p.weightKg && p.weightKg.toLocaleString('de-AT') + ' kg'].filter(Boolean).join(' · ') || 'Freiwillig', action: 'edit:personal' })}
     ${row({ ic: 'target', label: 'Trainingsziele', sub: `${p.goals.map(g => GOALS[g]).join(', ') || 'Noch keine gewählt'} · ${p.trainingGoal === 7 ? 'jeden freien Tag' : p.trainingGoal + '× pro Woche'}`, action: 'edit:goals' })}
     ${row({ ic: 'dumbbell', label: 'Geräte und Vorlieben', sub: [p.equipment.length ? p.equipment.map(e => EQUIPMENT[e]).join(', ') : 'Nur Körpergewicht', p.spare.length && 'schont ' + p.spare.map(z => ZONES[z]).join(', ')].filter(Boolean).join(' · '), action: 'edit:gear' })}
+    ${row({ ic: 'voice', label: 'Coach-Stimme', sub: p.coach.on ? 'Sagt an und zählt mit' : 'Ausgeschaltet', action: 'edit:coach' })}
     ${row({ ic: 'work', label: 'Arbeit und Alltag', sub: `${p.workStyle === 'shift' ? 'Schichtarbeit' : 'Regelmäßige Arbeitszeiten'} · Fahrzeit ${fmtDuration(p.travelMin)}`, action: 'edit:work' })}
     ${row({ ic: 'place', label: 'Einsatzorte', sub: state.locations.map(l => esc(l.name)).join(', ') || 'Noch keine', action: 'page:locations' })}
     ${row({ ic: 'bed', label: 'Schlaf', sub: `${fmtDuration(p.sleepMin)} · aufstehen ${p.wakeTime} · heute schlafen ab ${localParts(next.bed, planner.tz).time}`, action: 'edit:sleep' })}
     ${row({ ic: 'apple', label: 'Ernährung', sub: diet || 'Keine Vorgaben', action: 'edit:diet' })}
     ${row({ ic: 'prayer', label: 'Gebetszeiten', sub: !p.prayer.on ? 'Ausgeschaltet' : state.mosque ? 'Zeiten deiner Moschee' : 'Berechnet für ' + CITIES[p.prayer.city][0], action: 'edit:prayer' })}
     ${row({ ic: 'place', label: 'Deine Moschee', sub: state.mosque ? esc(state.mosque.name) : mosqueSearchReady() ? 'Moschee suchen und auswählen' : 'In Vorbereitung', action: 'page:mosque' })}
-    <p class="muted">PROJECT COMEBACK 0.5 · Lokale Version</p>${credit}</section></div>`;
+    <p class="muted">PROJECT COMEBACK 0.6 · Lokale Version</p>${credit}</section></div>`;
 }
 export function progressView({ planner, today }) {
   const s = progress(planner, today), max = Math.max(s.goal, ...s.weeks.map(w => w.count), 1), { logs } = planner.state;

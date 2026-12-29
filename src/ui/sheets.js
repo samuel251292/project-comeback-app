@@ -123,7 +123,7 @@ export function previewSheet({ label, preview, alternative, canAdjust, mosque })
 
 export function profileForm(key, profile) {
   const f = PROFILE_FORMS[key], get = n => n.split('.').reduce((o, k) => o?.[k], profile);
-  return { title: f.title, kind: 'panel', submit: 'profile:' + key, body: `${f.intro ? `<p>${f.intro}</p>` : ''}${f.fields.map(x => field(x, x.list ? get(x.name).join(', ') : get(x.name))).join('')}<p class="form-error" role="alert" hidden></p>`, footer: `<button class="btn primary"><span>Speichern</span></button>` };
+  return { title: f.title, kind: 'panel', submit: 'profile:' + key, body: `${f.intro ? `<p>${f.intro}</p>` : ''}${f.fields.map(x => field(x, x.list ? get(x.name).join(', ') : get(x.name))).join('')}${f.action ? secondary(f.actionLabel, f.action, 'play') : ''}<p class="form-error" role="alert" hidden></p>`, footer: `<button class="btn primary"><span>Speichern</span></button>` };
 }
 export function readProfile(form, key, profile) {
   const next = structuredClone(profile), f = new FormData(form);

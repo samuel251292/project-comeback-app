@@ -15,13 +15,15 @@ import { cleanProfile, cleanEvent, cleanLocation } from './storage/schema.js';
 import { remindersBetween, reminderText } from './reminders/reminders.js';
 import { webNotifier } from './reminders/notifier.js';
 import * as timer from './training/session.js';
+import { createCoach } from './training/coach.js';
+import { createVoice, localVoices } from './training/voice.js';
 import { btn, esc, field, icon, normalizeTime } from './ui/components.js';
 import { answer, closeSheet, confirmDialog, focusBack, focusKey, initDialogs, openSheet, toast } from './ui/dialog.js';
 import { checkEvent, customForm, eventForm, eventSummary, locationForm, previewSheet, profileForm, readEvent, readProfile, taskSheet } from './ui/sheets.js';
 import { homeView } from './ui/views/home.js';
 import { countdown, mosqueNote } from './ui/views/timeline.js';
 import { calendarView, locationsView } from './ui/views/calendar.js';
-import { callText, clockText, exerciseSheet, feedbackForm, finishView, libraryView, ringOffset, timerView, trainingView } from './ui/views/training.js';
+import { callText, clockText, countText, exerciseSheet, feedbackForm, finishView, libraryView, ringOffset, timerView, trainingView } from './ui/views/training.js';
 import { exerciseById, ZONES } from './data/exercises.js';
 import { dayMeals, foodView, recipeView } from './ui/views/food.js';
 import { CHECK_STEPS, checkinResult, checkinView } from './ui/views/checkin.js';
@@ -162,7 +164,10 @@ function beep(high) {
 async function keepAwake(on) {
   try { if (on) wakeLock ??= await navigator.wakeLock?.request('screen'); else { await wakeLock?.release(); wakeLock = null; } wakeLock?.addEventListener('release', () => { wakeLock = null; }); } catch { wakeLock = null; }
 }
+const voice = createVoice(() => voiceTry ?? state.profile.coach), coach = createCoach(voice);
+let voiceTry = null;
 function setSession(s) {
+  if (!s) coach.reset(); else if (s.paused) coach.stop(); else if (timer.isFinished(s) && state.profile.coach.on && !timer.isFinished(session)) coach.say('Geschafft! Starke Leistung.');
   const st = s && timer.currentStep(s); if (st?.t === 'reps' && (session?.step !== s.step || !ui.reps)) ui.reps = st.goal;
   session = s; store.writeSession(s); keepAwake(!!s && !s.paused && !timer.isFinished(s));
 }
@@ -172,11 +177,13 @@ function tick() {
   const due = planner.prayers(today()).find(p => p.ms > session.startedAt && p.ms <= now && now - p.ms < 20 * MIN && !session.prayed?.includes(p.id));
   if (due && timer.currentStep(next)?.t === 'rest') {
     setSession({ ...timer.pause(next, now), prayed: [...(session.prayed ?? []), due.id] });
-    ui.pauseReason = `Es ist Zeit für ${due.title}. Die Einheit wartet auf dich.`; beep(true);
+    ui.pauseReason = `Es ist Zeit für ${due.title}. Die Einheit wartet auf dich.`; beep(true); if (state.profile.coach.on) coach.say(`Es ist Zeit für ${due.title}.`);
     if (ui.page === 'gym') render();
     return;
   }
   if (next.step !== session.step) { setSession(next); beep(!!timer.currentStep(next)?.work || timer.currentStep(next)?.t === 'reps'); if (ui.page === 'gym') render(); return; }
+  if (state.profile.coach.on) coach.tick(session, now, state.profile.coach);
+  const counted = $('#count'); if (counted) { const t = countText(session, now, state.profile.coach); if (counted.textContent !== t) counted.textContent = t; }
   const clock = $('#clock');
   if (clock) { clock.textContent = clockText(session, now); $('#ring').setAttribute('stroke-dashoffset', ringOffset(session, now)); }
   const call = $('#call'); if (call) { const t = callText(session, now); if (call.textContent !== t) call.textContent = t; }
@@ -310,8 +317,13 @@ const actions = {
   'check-step': n => { ui.check.step = Math.max(0, Math.min(CHECK_STEPS.length - 1, ui.check.step + +n)); render(); $('#app').focus({ preventScroll: true }); },
   'check-complaint': k => { const v = ui.check.values; v.complaints = v.complaints.includes(k) ? v.complaints.filter(x => x !== k) : [...v.complaints, k]; render(); },
   'check-save': () => { const { date, values } = ui.check; commit({ ...state, checkins: { ...state.checkins, [date]: { ...values } } }); const w = planner.dayPlan(date).find(i => i.id === 'wake'); if (w && w.status !== 'done') markDone(w); go('result'); },
-  start: () => { try { audio ??= new AudioContext(); audio.resume(); } catch { audio = null; } setSession(timer.createSession(ui.date, ui.short ? planner.shortUnit(ui.date) : planner.unitFor(ui.date), Date.now())); ui.pauseReason = ''; go('gym'); },
-  pause: () => { const now = Date.now(); if (session.paused) { try { audio ??= new AudioContext(); audio.resume(); } catch { audio = null; } } ui.pauseReason = ''; setSession(session.paused ? timer.resume(session, now) : timer.pause(session, now)); render(); },
+  'coach-toggle': () => { const on = !state.profile.coach.on; if (on) voice.unlock(); else coach.stop(); patch({ profile: { ...state.profile, coach: { ...state.profile.coach, on } } }); render(); },
+  'coach-test': (_, el) => {
+    if (!localVoices().length) return toast('Auf diesem Gerät ist keine deutsche Stimme installiert.');
+    const f = new FormData(el.form); voiceTry = { voice: f.get('coach.voice') }; coach.say('Kniebeuge. 10 Wiederholungen. Auf geht’s: 1, 2, 3.'); voiceTry = null;
+  },
+  start: () => { if (state.profile.coach.on) voice.unlock(); try { audio ??= new AudioContext(); audio.resume(); } catch { audio = null; } setSession(timer.createSession(ui.date, ui.short ? planner.shortUnit(ui.date) : planner.unitFor(ui.date), Date.now())); ui.pauseReason = ''; go('gym'); },
+  pause: () => { const now = Date.now(); if (session.paused) { if (state.profile.coach.on) voice.unlock(); try { audio ??= new AudioContext(); audio.resume(); } catch { audio = null; } } ui.pauseReason = ''; setSession(session.paused ? timer.resume(session, now) : timer.pause(session, now)); render(); },
   skip: () => { ui.pauseReason = ''; setSession(timer.skip(session, Date.now())); render(); },
   abort: async () => { if (await confirmDialog({ title: 'Training beenden?', text: 'Die Einheit wird nicht gespeichert.', yes: 'Beenden', danger: true })) { setSession(null); go('gym'); } },
   feedback: () => openSheet({ title: 'Kurze Rückmeldung', body: feedbackForm() + '<p class="form-error" role="alert" hidden></p>', submit: 'feedback', footer: `<button class="btn primary"><span>Einheit speichern</span>${icon('check', 20)}</button>` }),
