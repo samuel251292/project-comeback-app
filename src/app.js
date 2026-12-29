@@ -9,7 +9,8 @@ import { findAlternative, previewChange } from './planning/changePreview.js';
 import { mealChoice } from './planning/nutritionPlanner.js';
 import { createStore, browserAdapter } from './storage/store.js';
 import { createMasjidbox, mosqueErrorText, mosqueSearchReady } from './integrations/masjidbox.js';
-import { CITIES, FROM_MOSQUE } from './planning/prayerPlanner.js';
+import { withRamadanDates } from './planning/ramadanPlanner.js';
+import { CITIES, FROM_MOSQUE, prayersFor } from './planning/prayerPlanner.js';
 import { mosqueSheet, mosqueView } from './ui/views/mosque.js';
 import { cleanProfile, cleanEvent, cleanLocation } from './storage/schema.js';
 import { remindersBetween, reminderText } from './reminders/reminders.js';
@@ -293,7 +294,7 @@ const actions = {
     propose(`${l.name} gelöscht`, { locations: state.locations.filter(x => x.id !== l.id), events: state.events.map(e => e.locationId === l.id ? { ...e, locationId: '' } : e) }, { done: 'Einsatzort gelöscht.' });
   },
   toggle: key => { const i = findItem(key); if (!i) return; if (i.status === 'done') setTask(i.date, i.id, i.pinned ? record(i, {}) : null); else if (i.kind === 'training') return go('gym', { date: i.date, short: false }); else markDone(i); render(); },
-  task: key => { const i = findItem(key); if (i) { draft = { task: i }; openSheet(taskSheet(i, state.mosque)); } },
+  task: key => { const i = findItem(key); if (i) { draft = { task: i }; const f = planner.fastFor(i.date); openSheet(taskSheet(i, state.mosque, f && { ...f, until: localParts(f.iftar, planner.tz).time })); } },
   'task-done': key => { const i = findItem(key); if (i.kind === 'training' && !state.logs[i.date]) { closeSheet(); return go('gym', { date: i.date, short: false }); } markDone(i); closeSheet(); render(); toast('Erledigt.'); },
   'task-skip': key => { const i = findItem(key); setTask(i.date, i.id, record(i, { status: 'skipped' })); closeSheet(); render(); toast('Übersprungen. Das ist in Ordnung.'); },
   'task-reset': key => { const i = findItem(key); setTask(i.date, i.id, null); closeSheet(); render(); },
@@ -328,7 +329,9 @@ const actions = {
   abort: async () => { if (await confirmDialog({ title: 'Training beenden?', text: 'Die Einheit wird nicht gespeichert.', yes: 'Beenden', danger: true })) { setSession(null); go('gym'); } },
   feedback: () => openSheet({ title: 'Kurze Rückmeldung', body: feedbackForm() + '<p class="form-error" role="alert" hidden></p>', submit: 'feedback', footer: `<button class="btn primary"><span>Einheit speichern</span>${icon('check', 20)}</button>` }),
   stage: async s => { if (s === state.profile.stage) return; const up = STAGE_ORDER.indexOf(s) > STAGE_ORDER.indexOf(state.profile.stage); if (await confirmDialog({ title: `Zu Stufe ${s} wechseln?`, text: up ? 'Steigere nur, wenn sich die letzten Einheiten gut angefühlt haben.' : 'Du kannst jederzeit wieder wechseln.', yes: 'Wechseln' })) { patch({ profile: { ...state.profile, stage: s } }); render(); toast(`Stufe ${s} ist eingestellt.`); } },
-  edit: key => openSheet(profileForm(key, state.profile)),
+  edit: key => openSheet(profileForm(key, key === 'ramadan' ? withRamadanDates(state.profile, today()) : state.profile)),
+  'fast-skip': d => { const r = state.profile.ramadan, off = r.skip.includes(d); propose(off ? `Fasten am ${fmtDay(d)}` : `Kein Fasten am ${fmtDay(d)}`, { profile: { ...state.profile, ramadan: { ...r, skip: off ? r.skip.filter(x => x !== d) : [...r.skip, d].sort() } } }, { done: 'Tag angepasst.' }); },
+  'ramadan-later': d => { patch({ profile: { ...state.profile, ramadan: { ...state.profile.ramadan, hint: d } } }); render(); toast('Du findest Ramadan jederzeit im Profil.'); },
   custom: id => { const c = state.reminders.custom.find(x => x.id === id) ?? { id: uid(), title: '', time: '', date: '', lead: 0, on: true }; draft = { custom: c }; openSheet(customForm(c, id === 'new')); },
   'custom-delete': () => { patch({ reminders: { ...state.reminders, custom: state.reminders.custom.filter(x => x.id !== draft.custom.id) } }); closeSheet(); render(); toast('Erinnerung gelöscht.'); },
   'notify-allow': async () => { await notifier.request(); render(); },
@@ -402,6 +405,11 @@ const submits = {
   },
   profile: (form, key) => {
     const next = readProfile(form, key, state.profile), clean = cleanProfile(next);
+    if (key === 'ramadan') {
+      const r = next.ramadan;
+      if (!r.start || !r.end || !clean.ramadan.start) return showError(form, 'Bitte Beginn und Ende prüfen. Der Zeitraum darf höchstens 32 Tage lang sein.');
+      if (r.on && !prayersFor(r.start, clean, state.mosque, true).length) return showError(form, 'Bitte trag zuerst bei den Gebetszeiten deinen Ort ein.');
+    }
     const wrong = PROFILE_FORMS[key].fields.find(f => { const get = o => f.name.split('.').reduce((a, k) => a?.[k], o); return !f.list && f.type !== 'multi' && (f.required && (get(next) === null || get(next) === '') || (get(next) ?? '') !== '' && get(next) !== get(clean)); });
     if (wrong) return showError(form, `Bitte „${wrong.label}“ prüfen.`);
     if (!!clean.restStart !== !!clean.restEnd) return showError(form, 'Bitte Beginn und Ende der Ruhephase eintragen.');

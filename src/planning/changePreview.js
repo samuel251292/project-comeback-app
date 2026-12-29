@@ -32,6 +32,8 @@ export function affectedDates(before, after, today) {
   }
   if (JSON.stringify([before.profile, before.locations]) !== JSON.stringify([after.profile, after.locations]))
     for (let i = 0; i < 14; i++) dates.add(addDays(today, i));
+  const r = after.profile.ramadan; // liegt der Ramadan weiter weg, die ersten Tage davon zeigen
+  if (JSON.stringify(before.profile.ramadan) !== JSON.stringify(r) && r.on && r.end >= today) for (let i = 0; i < 3; i++) dates.add(addDays(r.start > today ? r.start : today, i));
   return [...dates].sort();
 }
 

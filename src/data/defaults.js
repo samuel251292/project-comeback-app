@@ -34,6 +34,7 @@ export const emptyProfile = () => ({
   diet: { halal: false, vegetarian: false, vegan: false, intolerances: [], exclude: [] },
   prayer: { on: false, city: 'wien', lat: null, lon: null, method: 'MuslimWorldLeague', madhab: 'shafi', fajr: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0 },
   hydration: false, hydrationGoal: 8, sound: true,
+  ramadan: { on: false, start: '', end: '', training: 'after', tarawih: false, skip: [], hint: '' },
   coach: { on: true, tips: true, tempo: 'normal', voice: '' }
 });
 

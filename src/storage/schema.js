@@ -8,7 +8,7 @@ import { EQUIPMENT, SPORTS, ZONES, exerciseById } from '../data/exercises.js';
 import { FOCUS } from '../planning/programPlanner.js';
 import { CITIES, PRAYER_METHODS } from '../planning/prayerPlanner.js';
 import { cleanMosque } from '../integrations/masjidbox.js';
-import { isDate, isTime, isZone } from '../core/time.js';
+import { daysBetween, isDate, isTime, isZone } from '../core/time.js';
 
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const text = (v, max = 200) => typeof v === 'string' ? v.slice(0, max) : '';
@@ -43,6 +43,10 @@ export function cleanLocation(l) {
     actualStart: time(l.actualStart), actualEnd: time(l.actualEnd), notes: text(l.notes, 1000)
   };
 }
+function cleanRamadan(r) {
+  const o = isObj(r) ? r : {}, ok = isDate(o.start) && isDate(o.end) && o.end >= o.start && daysBetween(o.start, o.end) <= 31;
+  return { on: !!o.on && ok, start: ok ? o.start : '', end: ok ? o.end : '', training: o.training === 'before' ? 'before' : 'after', tarawih: !!o.tarawih, skip: list(o.skip).filter(isDate).slice(-40), hint: isDate(o.hint) ? o.hint : '' };
+}
 export function cleanProfile(p = {}) {
   const d = emptyState().profile, diet = isObj(p.diet) ? p.diet : {}, pray = isObj(p.prayer) ? p.prayer : {};
   const pick = (v, known, fallback) => Array.isArray(v) ? v.filter(k => known[k]) : fallback, shift = k => num(pray[k], -60, 60, 0);
@@ -63,6 +67,7 @@ export function cleanProfile(p = {}) {
       intolerances: list(diet.intolerances).filter(i => INTOLERANCES[i]), exclude: list(diet.exclude).map(x => text(x, 40).trim()).filter(Boolean).slice(0, 30)
     },
     hydration: !!p.hydration, hydrationGoal: num(p.hydrationGoal, 1, 30, d.hydrationGoal), sound: p.sound !== false,
+    ramadan: cleanRamadan(p.ramadan),
     coach: { on: p.coach?.on !== false, tips: p.coach?.tips !== false, tempo: TEMPO[p.coach?.tempo] ? p.coach.tempo : 'normal', voice: text(p.coach?.voice) }
   };
 }

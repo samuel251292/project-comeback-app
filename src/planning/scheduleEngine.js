@@ -8,6 +8,7 @@ import { assess } from './recoveryPlanner.js';
 import { findConflicts } from './conflictResolver.js';
 import { buildUnit } from './programPlanner.js';
 import { prayersFor } from './prayerPlanner.js';
+import { fastTimes, fastingMeals, fastingSlot, gentleFocus, inRamadan, tarawih } from './ramadanPlanner.js';
 import { recipeById } from '../data/recipes.js';
 
 const ORDER = { workend: 0, home: 1, sleep: 2, wake: 3, prep: 4, ride: 5, work: 6 };
@@ -23,18 +24,35 @@ export function createPlanner(state) {
     return events.filter(e => !isAbsence(e) && !(absent && e.type !== 'appointment'))
       .map(e => resolveEvent(e, date, state.locations, profile)).sort((a, b) => a.startMs - b.startMs);
   });
-  const sleepFor = memo(date => planSleep(date, { profile, commitments, checkins: state.checkins }));
+  const allPrayers = memo(date => prayersFor(date, profile, state.mosque, true));
+  const prayers = memo(date => [...(profile.prayer.on ? allPrayers(date) : []), ...tarawih(date, profile, inRamadan(addDays(date, 1), profile) ? allPrayers(date) : [])]);
+  /** Fastenzeiten des Tages oder null. */
+  const fastFor = memo(date => inRamadan(date, profile) ? fastTimes(date, profile, allPrayers(date)) : null);
+  const sleepFor = memo(date => planSleep(date, { profile, commitments, checkins: state.checkins, fast: fastFor }));
   const training = createTrainingPlanner({ profile, logs: state.logs, commitments, eventsOn });
-  const prayers = memo(date => prayersFor(date, profile, state.mosque));
   const outcomeOn = date => assess(state.checkins[date]);
   /** Die Einheit eines Tages. Sie wird nur gebaut, wenn sie gebraucht wird. */
-  const unitFor = memo(date => { const p = training.pick(date) ?? { focus: 'mobility', n: 0 }; return buildUnit(state, p.focus, p.n, outcomeOn(date) === 'reduced'); });
+  const unitFor = memo(date => {
+    if (fastFor(date)) return fastPlan(date).unit;
+    const p = training.pick(date) ?? { focus: 'mobility', n: 0 }; return buildUnit(state, p.focus, p.n, outcomeOn(date) === 'reduced', inRamadan(date, profile));
+  });
+  /** Fastentag: in der ersten Woche und vor Iftar reduziert, Zielwerte bleiben gleich. */
+  const fastPlan = memo(date => {
+    const fast = fastFor(date), p = training.pick(date) ?? { focus: 'mobility', n: 0 }, low = outcomeOn(date) === 'reduced';
+    const make = mode => {
+      const unit = buildUnit(state, mode === 'before' ? gentleFocus(p.focus) : p.focus, p.n, low || mode === 'before' || fast.day <= 7, true);
+      return { mode, unit, slot: training.pick(date) ? fastingSlot(mode, fast, { wake: sleepFor(date).wake, bed: sleepFor(addDays(date, 1)).bed, commitments: [...commitments(date), ...commitments(addDays(date, 1))], prayers: prayers(date), minutes: unit.minutes }) : null };
+    };
+    const first = make(profile.ramadan.training), second = first.slot ? null : make(first.mode === 'after' ? 'before' : 'after');
+    return second?.slot ? second : first;
+  });
   const shortUnit = memo(date => buildUnit(state, 'short', daysBetween('2027-01-01', date) & 1023));
-  const slotFor = memo(date => training.pick(date)
+  const slotFor = memo(date => fastFor(date) ? fastPlan(date).slot : training.pick(date)
     ? trainingSlot(date, { profile, wake: sleepFor(date).wake, bed: sleepFor(addDays(date, 1)).bed, commitments: commitments(date), prayers: prayers(date), minutes: unitFor(date).minutes }) : null);
   const shortFor = memo(date => {
     if (slotFor(date) || !['regular', 'reduced', null].includes(outcomeOn(date))) return null;
-    return shortSlot({ profile, sleep: sleepFor(date), bed: sleepFor(addDays(date, 1)).bed, commitments: commitments(date) });
+    const s = shortSlot({ profile, sleep: sleepFor(date), bed: sleepFor(addDays(date, 1)).bed, commitments: commitments(date) });
+    return fastFor(date) && s < fastFor(date).iftar + 60 * MIN ? null : s;
   });
 
   function trainingItem(date, ms) {
@@ -60,11 +78,12 @@ export function createPlanner(state) {
     }
     if (slot) add(trainingItem(date, slot));
     if (shortFor(date)) add({ id: 'short', kind: 'short', ms: shortFor(date), title: 'Kurzprogramm', sub: 'Freiwillig', duration: 8 });
-    for (const p of prayers(date)) add({ id: p.id, kind: 'prayer', ms: p.ms, title: p.title, sub: p.sub });
-    const meals = planMeals(date, { profile, sleep, nextSleep: next, commitments: today, trainingAt: slot, trainingLen: Math.max(45, slot ? unitFor(date).minutes + 10 : 0) });
+    for (const p of prayers(date)) add({ id: p.id, kind: 'prayer', ms: p.ms, title: p.title, sub: p.sub, duration: p.duration });
+    const fast = fastFor(date);
+    const meals = fast ? fastingMeals(fast, { tz, bed: next.bed, commitments: [...commitments(addDays(date, -1)), ...today], prayers: prayers(date), trainingEnd: slot && slot > fast.iftar ? slot + unitFor(date).minutes * MIN : null }) : planMeals(date, { profile, sleep, nextSleep: next, commitments: today, trainingAt: slot, trainingLen: Math.max(45, slot ? unitFor(date).minutes + 10 : 0) });
     for (const m of meals) {
       const recipe = recipeById(mealChoice(state, date, m.kind).recipe);
-      add({ id: m.kind, kind: 'meal', meal: m.kind, ms: m.ms, title: m.title, togo: m.togo, sub: [recipe?.name, m.togo && 'für unterwegs'].filter(Boolean).join(' · ') });
+      add({ id: m.kind, kind: 'meal', meal: m.kind, ms: m.ms, title: m.title, togo: m.togo, sub: [m.note, recipe?.name, m.togo && 'für unterwegs'].filter(Boolean).join(' · ') });
     }
     if (profile.restStart && profile.restEnd) {
       const s = at(date, profile.restStart, tz), e = at(date, profile.restEnd, tz);
@@ -133,7 +152,7 @@ export function createPlanner(state) {
   });
 
   return {
-    state, tz, eventsOn, commitments, sleepFor, dayPlan, dayInfo, unitFor, shortUnit, prayers,
+    state, tz, eventsOn, commitments, sleepFor, dayPlan, dayInfo, unitFor, shortUnit, prayers, fastFor, fastMode: date => fastFor(date) ? fastPlan(date).mode : null,
     conflicts: (from, to) => findConflicts(from, to, { profile, commitments, sleepFor }).concat(pinnedConflicts(from, to)),
     comebackDay: date => profile.comebackStart ? daysBetween(profile.comebackStart, date) + 1 : null,
     nextTraining(after) {

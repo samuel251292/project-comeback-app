@@ -1,5 +1,6 @@
 // Schlafplanung: ein Hauptschlaf pro Aufsteh-Tag.
 import { addDays, at, localParts, toMinutes, MIN } from '../core/time.js';
+import { BREAK_MIN } from './ramadanPlanner.js';
 
 const VERY_EARLY = 4 * 60;    // Aufstehen vor 04:00 gilt als sehr früher Dienst
 const RECOVERY_EXTRA = 60;    // zusätzliche Schlafzeit nach sehr frühem Dienst oder kurzer Nacht
@@ -13,13 +14,13 @@ export const isVeryEarly = (c, tz) => c.work && (localParts(c.leave, tz).date < 
  * @param date Tag, an dem aufgestanden wird
  * @param commitments Funktion Datum -> Dienste/Termine mit Zeitpunkten
  */
-export function planSleep(date, { profile, commitments, checkins }) {
+export function planSleep(date, { profile, commitments, checkins, fast = () => null }) {
   const tz = profile.timezone, need = profile.sleepMin;
   const prev = commitments(addDays(date, -1)), today = commitments(date);
   const night = prev.find(c => isNightShift(c, tz));
   const next = [...today, ...commitments(addDays(date, 1))].sort((a, b) => a.leave - b.leave);
   const wind = profile.windDownMin * MIN;
-  let bed, wake, forced = false, reason = 'Regulärer Schlaf', extra = 0;
+  let bed, wake, forced = false, reason = 'Regulärer Schlaf', extra = 0, pause = null;
 
   if (night) {
     bed = night.arrival + wind;
@@ -45,6 +46,10 @@ export function planSleep(date, { profile, commitments, checkins }) {
         reason = early ? 'Mehr Schlaf nach dem Frühdienst' : 'Mehr Schlaf nach einer kurzen Nacht';
       }
     }
+    // Ramadan: zum Suhoor aufstehen. Lohnt sich das Weiterschlafen nicht mehr, beginnt der Tag dort.
+    const f = fast(date), back = f ? f.suhoor + BREAK_MIN * MIN : 0;
+    if (f && wake > f.suhoor && wake < back + 30 * MIN) { bed -= wake - f.suhoor; wake = f.suhoor; reason = 'Aufstehen zum Suhoor'; }
+    else if (f && wake > f.suhoor) { bed -= BREAK_MIN * MIN; pause = { from: f.suhoor, to: back }; reason = 'Mit Pause für Suhoor'; }
     // Was am Vorabend noch läuft, verschiebt den Schlafbeginn nach hinten.
     for (const c of [...prev, ...today].sort((a, b) => a.departure - b.departure)) {
       if (c.arrival + wind > bed && c.leave < wake && c.startMs < wake) {
@@ -56,7 +61,8 @@ export function planSleep(date, { profile, commitments, checkins }) {
       }
     }
   }
-  const planned = Math.max(0, Math.round((wake - bed) / MIN));
+  if (pause && bed > pause.from) pause = null;
+  const planned = Math.max(0, Math.round((wake - bed) / MIN) - (pause ? BREAK_MIN : 0));
   if (bed > wake) wake = bed;
-  return { date, bed, wake, planned, need, missing: Math.max(0, need - planned), reason, afterNight: !!night, forced, extra };
+  return { date, bed, wake, planned, need, missing: Math.max(0, need - planned), reason, afterNight: !!night, forced, extra, pause };
 }

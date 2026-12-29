@@ -49,11 +49,11 @@ export function exerciseHistory(id, logs) {
   return Object.keys(logs).sort().reverse().filter(d => logs[d].ex?.[id]?.length).map(d => ({ date: d, sets: logs[d].ex[id], feel: logs[d].feel, pain: logs[d].pain }));
 }
 /** Zielwert: kleine Schritte innerhalb der Spanne, nach harten Einheiten gleich bleiben. */
-export function targetFor(ex, logs) {
+export function targetFor(ex, logs, hold = false) {
   const last = exerciseHistory(ex.id, logs)[0], step = ex.unit === 's' ? 5 : 1;
   if (!last) return ex.lo;
   const low = Math.min(...last.sets);
-  return Math.max(ex.lo, Math.min(ex.hi, last.pain ? low - step : last.feel === 'hard' ? low : low + step));
+  return Math.max(ex.lo, Math.min(ex.hi, last.pain ? low - step : last.feel === 'hard' || hold ? low : low + step));
 }
 /** Schwerere Übung vorschlagen, wenn zweimal alle Sätze am oberen Ende lagen. */
 export function harderOption(ex, profile, logs) {
@@ -83,7 +83,7 @@ function strengthBlock(slots, sets, ctx) {
     const ex = choose(slot, { ...ctx, taken });
     if (!ex) continue;
     taken.add(ex.id);
-    const goal = targetFor(ex, ctx.logs);
+    const goal = targetFor(ex, ctx.logs, ctx.hold);
     for (let i = 1; i <= sets; i++) {
       const o = { block: 'Kraft', slot, set: i, sets, uni: ex.uni, goal };
       if (ex.unit === 's' && ex.uni) steps.push(timed(ex.id, goal, { ...o, work: true, side: 'links' }), timed(ex.id, goal, { ...o, work: true, side: 'rechts', last: true }));
@@ -113,9 +113,10 @@ function fightBlock(p, n, reduced) {
   return Array.from({ length: count }, (_, i) => [timed(drills[i === 0 ? 0 : 1 + (n + i - 1) % Math.max(1, drills.length - 1)]?.id ?? 'stance-footwork', sec, { block: 'Runden', work: true, round: i + 1, rounds: count, calls: true }), restFor(60)]).flat();
 }
 
-/** @param n laufende Nummer der Einheit, sorgt für Abwechslung */
-export function buildUnit({ profile: p, logs, ladder }, focus, n = 0, reduced = false) {
-  const ctx = { profile: p, logs, ladder, n }, stage = STAGES[p.stage], level = STAGE_ORDER.indexOf(p.stage);
+/** @param n laufende Nummer der Einheit, sorgt für Abwechslung
+ *  @param hold Zielwerte halten statt steigern (Ramadan) */
+export function buildUnit({ profile: p, logs, ladder }, focus, n = 0, reduced = false, hold = false) {
+  const ctx = { profile: p, logs, ladder, n, hold }, stage = STAGES[p.stage], level = STAGE_ORDER.indexOf(p.stage);
   const short = reduced || p.availableMin < 25, rounds = short ? Math.ceil(stage.rounds * 2 / 3) : stage.rounds;
   const sets = Math.max(1, Math.min(3, 2 + (level > 0 ? 1 : 0)) - (short ? 1 : 0)), odd = n % 2;
   let title = FOCUS[focus].title, steps;

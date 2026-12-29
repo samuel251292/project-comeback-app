@@ -7,6 +7,7 @@ import { stageAdvice } from '../../planning/trainingPlanner.js';
 import { blockedBy, exerciseHistory, fitting, FOCUS, harderOption, impactBlocked, unitSummary } from '../../planning/programPlanner.js';
 import { OUTCOMES } from '../../planning/recoveryPlanner.js';
 import { repCount } from '../../training/coach.js';
+import { ramadanTraining } from './ramadan.js';
 import { currentStep, isTimed, nextWork, remaining, stepMs } from '../../training/session.js';
 
 export const amountText = (ex, goal, uni) => `${goal} ${ex.unit === 's' ? 'Sek.' : 'Wdh.'}${uni ? ' je Seite' : ''}`;
@@ -66,7 +67,7 @@ export function trainingView({ planner, ui, today }) {
   return pane(unit.focus === 'fight' ? 'wraps' : 'rope', title(`${date === today ? 'Heute' : fmtDay(date)} · Stufe ${unit.stage}${unit.reduced ? ' reduziert' : ''} · ca. ${unit.minutes} Minuten`, unit.title), `
     ${date > today ? notice('Dieser Tag liegt in der Zukunft. Du kannst die Einheit ausprobieren. Beim Speichern zählt sie für diesen Tag.') : ''}${adviceBox}
     ${p.spare.length ? notice(`<b>Geschont: ${p.spare.map(z => ZONES[z]).join(', ')}.</b> Stark belastende Übungen sind ausgelassen.${impactBlocked(p) && p.sports.includes('rope') ? ' Seilspringen ist deshalb pausiert. Nach ärztlicher Freigabe kannst du es unter „Geräte und Vorlieben“ einschalten.' : ''}`) : ''}
-    ${notice(SAFETY_NOTE, 'warn')}${primary('Training starten', 'start', 'play')}${row({ ic: p.coach.on ? 'voice' : 'mute', label: 'Coach-Stimme', sub: p.coach.on ? 'Sagt an und zählt mit' : 'Ausgeschaltet', action: 'edit:coach' })}${unitList(unit)}`);
+    ${short ? '' : ramadanTraining(planner, date)}${notice(SAFETY_NOTE, 'warn')}${primary('Training starten', 'start', 'play')}${row({ ic: p.coach.on ? 'voice' : 'mute', label: 'Coach-Stimme', sub: p.coach.on ? 'Sagt an und zählt mit' : 'Ausgeschaltet', action: 'edit:coach' })}${unitList(unit)}`);
 }
 
 const REASON = { equip: 'Gerät fehlt', impact: 'Sprünge pausiert' };

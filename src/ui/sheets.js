@@ -91,9 +91,16 @@ const HOWTO = {
   appointment: 'Eigener Termin.', training: 'Alle Übungen mit Bildern und Anleitung findest du im Training.', short: 'Acht Minuten ohne Geräte: aufwärmen, sechs Übungen, kurz dehnen. Freiwillig, nur wenn du dich fit fühlst.',
   prayer: 'Nimm dir Zeit. Das Training plant um die Gebete herum.'
 };
-export function taskSheet(item, mosque = null) {
+/** Texte für Fastentage: tagsüber keine Aufforderung zu trinken. */
+const fastHow = (item, until) => ({
+  wake: `Licht an, dann kurz den Check-in ausfüllen. Trinken und essen kannst du wieder ab ${until} Uhr.`, recovery: `Keine Belastung einplanen und ausruhen. Trinken wieder ab ${until} Uhr.`
+})[item.kind];
+const FAST_MEAL = { Suhoor: 'Iss und trink in Ruhe und hör vor Fajr auf. Stell dir dafür einen echten Wecker.', Iftar: 'Brich das Fasten mit Wasser und etwas Kleinem. Iss danach in Ruhe weiter.' };
+export function taskSheet(item, mosque = null, fast = null) {
   const key = item.date + '|' + item.id, fixed = ['ride', 'work', 'workend', 'home', 'appointment', 'prayer'].includes(item.kind);
-  const how = item.kind === 'meal' ? (item.togo ? 'Diese Mahlzeit fällt in den Dienst. Bereite sie vorher zu und nimm sie mit.' : 'In Ruhe essen, möglichst nicht nebenbei.') : HOWTO[item.kind] ?? '';
+  const during = fast && item.ms >= fast.fajr && item.ms < fast.iftar;
+  const how = during && fastHow(item, fast.until) || item.kind === 'meal' && !item.togo && FAST_MEAL[item.title]
+    || (item.kind === 'meal' ? (item.togo ? 'Diese Mahlzeit fällt in den Dienst. Bereite sie vorher zu und nimm sie mit.' : 'In Ruhe essen, möglichst nicht nebenbei.') : HOWTO[item.kind] ?? '');
   return {
     title: esc(item.title), kind: 'center', submit: 'task-move',
     body: `<p class="task-time">${icon(KIND_ICON[item.kind] ?? 'clock', 28)}<time>${item.time}</time><span>${fmtDay(item.date)}${item.duration ? ` · ${fmtDuration(item.duration)}` : ''}</span></p>${item.sub ? `<p>${esc(item.sub)}</p>` : ''}<h3 class="h3">So geht’s</h3><p>${how}</p>

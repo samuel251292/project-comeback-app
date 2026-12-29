@@ -6,6 +6,7 @@ import { mealChoice } from '../../planning/nutritionPlanner.js';
 import { recipeById } from '../../data/recipes.js';
 import { drivingRisk, OUTCOMES } from '../../planning/recoveryPlanner.js';
 import { cellBadges, dayLabel, monthGrid } from './calendar.js';
+import { ramadanNotice } from './ramadan.js';
 import { countdown, openTask, timeline } from './timeline.js';
 
 export function greeting(planner, now) {
@@ -64,6 +65,7 @@ export function homeView({ planner, ui, now, today }) {
     ${stat('dumbbell', trainText, 'Training', info.outcome && !info.training && !info.trained ? 'Erholung' : info.short && !info.training ? 'Kurz möglich' : `Stufe ${p.stage}`, `gym:${date}`)}</section>`;
 
   const alerts = [
+    ramadanNotice(planner, date, today),
     p.comebackStart > today && isToday ? notice(`Dein Plan startet am ${fmtDay(p.comebackStart)}. Bis dahin siehst du nur die Grundstruktur.<br>${btn('Ersten Trainingstag ansehen', `select:${firstTraining(planner, today) ?? p.comebackStart}`, 'link')}`) : '',
     info.outcome && info.outcome !== 'regular' ? notice(`<b>${OUTCOMES[info.outcome].label}.</b> ${OUTCOMES[info.outcome].text}`, info.outcome === 'suspend' ? 'warn' : 'info') : '',
     ride && drivingRisk(check) ? notice(`<b>Vor der Fahrt um ${ride.time} Uhr:</b> Mit so wenig Schlaf ist Autofahren gefährlich. Fahr nur, wenn du wirklich wach bist. Hol dir sonst eine Mitfahrgelegenheit, nimm Öffis oder melde dich im Dienst.`, 'warn') : '',
@@ -79,7 +81,7 @@ export function homeView({ planner, ui, now, today }) {
     <div class="line">${iconBtn('left', 'Vorheriger Monat', 'shift-month:-1')}<h2 class="h3">${fmtMonth(date)}</h2>${iconBtn('right', 'Nächster Monat', 'shift-month:1')}</div>
     ${monthGrid(planner, date, date, today, 'select')}</section>`;
   const food = `<section class="card glass media">${recipe?.image ? photo(recipe.image) : `<span class="card-ic">${icon('utensils', 32)}</span>`}
-    <div><p class="eyebrow">Frühstück</p><h2 class="h3">${recipe ? recipe.name : 'Freie Wahl'}</h2><p>${recipe ? `${recipe.minutes} Min. · ${breakfast.portion} Portion${breakfast.portion > 1 ? 'en' : ''}` : 'Kein Smoothie passt zu deinen Vorgaben.'}</p>
+    <div><p class="eyebrow">${planner.fastFor(date) ? 'Suhoor' : 'Frühstück'}</p><h2 class="h3">${recipe ? recipe.name : 'Freie Wahl'}</h2><p>${recipe ? `${recipe.minutes} Min. · ${breakfast.portion} Portion${breakfast.portion > 1 ? 'en' : ''}` : 'Kein Smoothie passt zu deinen Vorgaben.'}</p>
     ${btn(recipe ? 'Rezept öffnen' : 'Ernährung öffnen', recipe ? `recipe:${recipe.id}|breakfast` : 'page:food', 'link')}</div></section>`;
   const prog = `<section class="card glass media">${photo('wraps')}
     <div><p class="eyebrow">Fortschritt</p><h2 class="h3">${stats.thisWeek} von ${stats.goal} diese Woche</h2>${bar(stats.thisWeek, stats.goal, 'Wochenziel')}

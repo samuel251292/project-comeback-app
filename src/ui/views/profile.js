@@ -44,6 +44,10 @@ export const PROFILE_FORMS = {
       { name: 'coach.on', label: 'Coach-Stimme im Training', type: 'check' }, { name: 'coach.tips', label: 'Technik-Tipps ansagen', type: 'check' },
       { name: 'coach.tempo', label: 'Tempo bei Wiederholungen', type: 'choice', options: [['slow', 'Langsam'], ['normal', 'Normal'], ['fast', 'Zügig']], hint: 'Langsam 4,5, normal 3,5, zügig 2,5 Sekunden pro Wiederholung.' },
       { name: 'coach.voice', label: 'Stimme', type: 'select', options: [['', 'Automatisch'], ...localVoices().map(v => [v.voiceURI, v.name])], hint: 'Nur Stimmen, die auf deinem Gerät laufen. Es wird nichts ins Internet gesendet.' }]; } },
+  ramadan: { title: 'Ramadan', intro: 'Die App plant Suhoor, Iftar, Schlaf und Training nach deinen Gebetszeiten. Der Beginn ist berechnet und kann sich durch die Mondsichtung um einen Tag verschieben. Mit Vorerkrankung, Medikamenten oder in der Schwangerschaft sprich vor dem Fasten und Trainieren mit deinem Arzt.', fields: [
+    { name: 'ramadan.on', label: 'Plan auf Ramadan umstellen', type: 'check' }, { name: 'ramadan.start', label: 'Erster Fastentag', type: 'date' }, { name: 'ramadan.end', label: 'Letzter Fastentag', type: 'date' },
+    { name: 'ramadan.training', label: 'Training', type: 'choice', options: [['after', 'Nach Iftar'], ['before', 'Vor Iftar']], hint: 'Nach Iftar kannst du davor essen und trinken. Vor Iftar plant die App nur lockere, kürzere Einheiten.' },
+    { name: 'ramadan.tarawih', label: 'Tarawih einplanen', type: 'check', hint: 'Eine Stunde nach Ischa. Das Training weicht aus.' }] },
   work: { title: 'Arbeit und Alltag', fields: [
     { name: 'workStyle', label: 'Arbeitsweise', type: 'choice', options: [['shift', 'Schichtarbeit'], ['regular', 'Regelmäßige Arbeitszeiten']] },
     n('travelMin', 'Übliche Fahrzeit in Minuten', 0, 600, { required: true, hint: 'Gilt, wenn beim Einsatzort nichts eingetragen ist.' }), n('prepMin', 'Vorbereitung vor der Abfahrt in Minuten', 0, 240, { required: true }),
@@ -79,8 +83,9 @@ export function profileView({ planner, today }) {
     ${row({ ic: 'bed', label: 'Schlaf', sub: `${fmtDuration(p.sleepMin)} · aufstehen ${p.wakeTime} · heute schlafen ab ${localParts(next.bed, planner.tz).time}`, action: 'edit:sleep' })}
     ${row({ ic: 'apple', label: 'Ernährung', sub: diet || 'Keine Vorgaben', action: 'edit:diet' })}
     ${row({ ic: 'prayer', label: 'Gebetszeiten', sub: !p.prayer.on ? 'Ausgeschaltet' : state.mosque ? 'Zeiten deiner Moschee' : 'Berechnet für ' + CITIES[p.prayer.city][0], action: 'edit:prayer' })}
+    ${row({ ic: 'moon', label: 'Ramadan', sub: p.ramadan.on && p.ramadan.end >= today ? `${fmtNumeric(p.ramadan.start)} bis ${fmtNumeric(p.ramadan.end)}` : 'Ausgeschaltet', action: 'edit:ramadan' })}
     ${row({ ic: 'place', label: 'Deine Moschee', sub: state.mosque ? esc(state.mosque.name) : mosqueSearchReady() ? 'Moschee suchen und auswählen' : 'In Vorbereitung', action: 'page:mosque' })}
-    <p class="muted">PROJECT COMEBACK 0.6 · Lokale Version</p>${credit}</section></div>`;
+    <p class="muted">PROJECT COMEBACK 0.7 · Lokale Version</p>${credit}</section></div>`;
 }
 export function progressView({ planner, today }) {
   const s = progress(planner, today), max = Math.max(s.goal, ...s.weeks.map(w => w.count), 1), { logs } = planner.state;

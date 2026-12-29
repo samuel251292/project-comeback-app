@@ -22,8 +22,8 @@ function mosquePrayers(date, day, tz) {
   return list.sort((a, b) => a.ms - b.ms);
 }
 /** Zeiten der gewählten Moschee, sonst eigene Berechnung. Zeiten einer Moschee werden nie verändert, auch nicht durch Korrekturen. */
-export function prayersFor(date, { prayer }, mosque = null) {
-  if (!prayer?.on) return [];
+export function prayersFor(date, { prayer }, mosque = null, force = false) {
+  if (!prayer?.on && !force) return [];
   if (mosque?.days[date]) return mosquePrayers(date, mosque.days[date], mosque.tz);
   const [, lat, lon] = prayer.city === 'custom' ? [0, prayer.lat, prayer.lon] : CITIES[prayer.city] ?? CITIES.wien;
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return [];
