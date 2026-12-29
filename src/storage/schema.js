@@ -3,6 +3,9 @@ import { SCHEMA_VERSION, EVENT_TYPES, GOALS, REMINDER_TYPES, emptyState } from '
 import { COMPLAINTS } from '../planning/recoveryPlanner.js';
 import { STAGES } from '../data/trainingProgram.js';
 import { INTOLERANCES, recipeById } from '../data/recipes.js';
+import { EQUIPMENT, SPORTS, ZONES, exerciseById } from '../data/exercises.js';
+import { FOCUS } from '../planning/programPlanner.js';
+import { CITIES, PRAYER_METHODS } from '../planning/prayerPlanner.js';
 import { isDate, isTime, isZone } from '../core/time.js';
 
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -39,13 +42,16 @@ export function cleanLocation(l) {
   };
 }
 export function cleanProfile(p = {}) {
-  const d = emptyState().profile, diet = isObj(p.diet) ? p.diet : {};
+  const d = emptyState().profile, diet = isObj(p.diet) ? p.diet : {}, pray = isObj(p.prayer) ? p.prayer : {};
+  const pick = (v, known, fallback) => Array.isArray(v) ? v.filter(k => known[k]) : fallback, shift = k => num(pray[k], -60, 60, 0);
   return {
     ...d, name: text(p.name, 40), birthDate: isDate(p.birthDate) ? p.birthDate : '',
     heightCm: num(p.heightCm, 80, 250), weightKg: num(p.weightKg, 25, 400), waistCm: num(p.waistCm, 30, 250),
     goals: list(p.goals).filter(g => GOALS[g]), fitness: ['restart', 'basic', 'fit'].includes(p.fitness) ? p.fitness : d.fitness,
     comebackStart: isDate(p.comebackStart) ? p.comebackStart : '', trainingStart: isDate(p.trainingStart) ? p.trainingStart : '',
-    trainingGoal: num(p.trainingGoal, 1, 5, d.trainingGoal), stage: STAGES[p.stage] ? p.stage : 'A', availableMin: num(p.availableMin, 10, 240, d.availableMin),
+    trainingGoal: num(p.trainingGoal, 1, 7, d.trainingGoal), stage: STAGES[p.stage] ? p.stage : 'A', availableMin: num(p.availableMin, 10, 240, d.availableMin),
+    sports: pick(p.sports, SPORTS, d.sports), equipment: pick(p.equipment, EQUIPMENT, d.equipment), spare: pick(p.spare, ZONES, []), impactOk: !!p.impactOk, shortUnits: !!p.shortUnits,
+    prayer: { on: !!pray.on, city: CITIES[pray.city] ? pray.city : 'wien', lat: num(pray.lat, -65, 65), lon: num(pray.lon, -180, 180), method: PRAYER_METHODS[pray.method] ? pray.method : d.prayer.method, madhab: pray.madhab === 'hanafi' ? 'hanafi' : 'shafi', fajr: shift('fajr'), dhuhr: shift('dhuhr'), asr: shift('asr'), maghrib: shift('maghrib'), isha: shift('isha') },
     workStyle: p.workStyle === 'regular' ? 'regular' : 'shift', timezone: typeof p.timezone === 'string' && isZone(p.timezone) ? p.timezone : d.timezone,
     travelMin: num(p.travelMin, 0, 600, d.travelMin), prepMin: num(p.prepMin, 0, 240, d.prepMin), sleepMin: num(p.sleepMin, 240, 720, d.sleepMin),
     wakeTime: time(p.wakeTime, d.wakeTime), wakeBeforeNight: time(p.wakeBeforeNight, d.wakeBeforeNight), windDownMin: num(p.windDownMin, 0, 180, d.windDownMin),
@@ -75,7 +81,9 @@ const cleanTask = t => isObj(t) && ['done', 'skipped', null, undefined].includes
 const cleanTasks = v => isObj(v) ? Object.fromEntries(Object.entries(v).filter(([k]) => safeTaskId(k)).map(([k, t]) => [k, cleanTask(t)]).filter(([, t]) => t)) : null;
 const cleanLog = l => isObj(l) ? {
   stage: STAGES[l.stage] ? l.stage : 'A', reduced: !!l.reduced, minutes: num(l.minutes, 0, 600, 25),
-  rounds: num(l.rounds, 0, 60, 0), feel: ['easy', 'ok', 'hard'].includes(l.feel) ? l.feel : null, pain: !!l.pain
+  rounds: num(l.rounds, 0, 60, 0), feel: ['easy', 'ok', 'hard'].includes(l.feel) ? l.feel : null, pain: !!l.pain,
+  focus: FOCUS[l.focus] ? l.focus : 'mix', short: !!l.short, zone: ZONES[l.zone] ? l.zone : null,
+  ex: Object.fromEntries(Object.entries(isObj(l.ex) ? l.ex : {}).filter(([k, v]) => exerciseById(k) && Array.isArray(v)).map(([k, v]) => [k, v.filter(n => num(n, 0, 999) !== null).slice(0, 12)]))
 } : null;
 const cleanMeals = v => isObj(v) ? Object.fromEntries(['breakfast', 'snack', 'lunch', 'dinner'].filter(k => isObj(v[k])).map(k => [k, {
   recipe: recipeById(v[k].recipe) ? v[k].recipe : null, portion: num(v[k].portion, 1, 8, 1)
@@ -102,6 +110,7 @@ export function validateState(raw) {
     events: unique(many(raw.events, cleanEvent)), locations: unique(many(raw.locations, cleanLocation)),
     checkins: byDate(raw.checkins, cleanCheck, drop), tasks: byDate(raw.tasks, cleanTasks, drop), logs: byDate(raw.logs, cleanLog, drop),
     meals: byDate(raw.meals, cleanMeals, drop), water: byDate(raw.water, v => num(v, 0, 99), drop), history: byDate(raw.history, cleanHistory, drop),
+    ladder: Object.fromEntries(Object.entries(isObj(raw.ladder) ? raw.ladder : {}).filter(([k, v]) => /^[a-z]+(-\d)?$/.test(k) && exerciseById(v))),
     reminders: {
       enabled: rem.enabled !== false,
       types: Object.fromEntries(Object.entries(REMINDER_TYPES).map(([k, d]) => [k, { on: rem.types?.[k]?.on !== false, lead: num(rem.types?.[k]?.lead, 0, 240, d.lead) }])),

@@ -4,7 +4,7 @@ import { occursOn } from './events.js';
 
 const LABEL = { sleep: 'Schlafbeginn', training: 'Training' };
 const labelOf = i => LABEL[i.kind] ?? i.title;
-const group = i => i.kind === 'meal' ? 'meal:' + i.meal : ['walk', 'recovery'].includes(i.kind) ? i.id : i.kind;
+const group = i => i.kind === 'meal' ? 'meal:' + i.meal : ['walk', 'recovery', 'prayer'].includes(i.kind) ? i.id : i.kind;
 
 export function diffDay(before, after) {
   const rows = [], buckets = new Map();

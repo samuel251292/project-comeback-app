@@ -19,7 +19,7 @@ export const GOALS = {
 export const REMINDER_TYPES = {
   wake: { label: 'Aufstehen', lead: 0 }, sleep: { label: 'Schlafengehen', lead: 30 },
   work: { label: 'Dienstbeginn', lead: 15 }, ride: { label: 'Abfahrt', lead: 10 },
-  training: { label: 'Training', lead: 15 }, meal: { label: 'Mahlzeiten', lead: 0 },
+  training: { label: 'Training', lead: 15 }, prayer: { label: 'Gebetszeiten', lead: 10 }, meal: { label: 'Mahlzeiten', lead: 0 },
   prep: { label: 'Vorbereitung des nächsten Tages', lead: 0 }
 };
 
@@ -27,10 +27,12 @@ export const emptyProfile = () => ({
   name: '', birthDate: '', heightCm: null, weightKg: null, waistCm: null,
   goals: [], fitness: 'restart',
   comebackStart: '', trainingStart: '', trainingGoal: 2, stage: 'A', availableMin: 40,
+  sports: ['rope'], equipment: ['rope', 'backpack'], spare: [], impactOk: false, shortUnits: false,
   workStyle: 'shift', timezone: 'Europe/Vienna', travelMin: 30, prepMin: 15,
   sleepMin: 480, wakeTime: '06:30', wakeBeforeNight: '08:00', windDownMin: 15,
   restStart: '', restEnd: '',
   diet: { halal: false, vegetarian: false, vegan: false, intolerances: [], exclude: [] },
+  prayer: { on: false, city: 'wien', lat: null, lon: null, method: 'MuslimWorldLeague', madhab: 'shafi', fajr: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0 },
   hydration: false, hydrationGoal: 8, sound: true
 });
 
@@ -39,7 +41,7 @@ export const emptyState = () => ({
   profile: emptyProfile(),
   onboarded: false, sample: false,
   events: [], locations: [],
-  checkins: {}, tasks: {}, logs: {}, meals: {}, water: {}, history: {},
+  checkins: {}, tasks: {}, logs: {}, meals: {}, water: {}, history: {}, ladder: {},
   reminders: {
     enabled: true,
     types: Object.fromEntries(Object.entries(REMINDER_TYPES).map(([k, v]) => [k, { on: true, lead: v.lead }])),

@@ -3,7 +3,7 @@ import { at, epochDay, MIN } from '../core/time.js';
 import { isNightShift, isVeryEarly, minutesAt } from './sleepPlanner.js';
 import { RECIPES } from '../data/recipes.js';
 
-export function planMeals(date, { profile, sleep, nextSleep, commitments, trainingAt }) {
+export function planMeals(date, { profile, sleep, nextSleep, commitments, trainingAt, trainingLen = 45 }) {
   const tz = profile.timezone, meals = [];
   const add = (kind, ms, title, togo = false) => meals.push({ kind, ms, title, togo });
   const clock = t => at(date, t, tz);
@@ -25,7 +25,7 @@ export function planMeals(date, { profile, sleep, nextSleep, commitments, traini
       if (work.startMs + min * MIN < work.endMs) add(kind, work.startMs + min * MIN, title, true);
     add('dinner', Math.max(work.arrival + 30 * MIN, Math.min(clock('16:30'), bed - 45 * MIN)), 'Abendessen');
   } else {
-    let breakfast = trainingAt && trainingAt - wake <= 90 * MIN ? trainingAt + 45 * MIN : wake + (sleep.afterNight ? 45 : 90) * MIN;
+    let breakfast = trainingAt && trainingAt - wake <= 90 * MIN ? trainingAt + trainingLen * MIN : wake + (sleep.afterNight ? 45 : 90) * MIN;
     if (work && breakfast > work.departure - 15 * MIN) breakfast = Math.min(wake + 30 * MIN, work.departure - 15 * MIN);
     add('breakfast', breakfast, 'Frühstück');
     if (clock('12:30') - breakfast >= 150 * MIN) add('lunch', clock('12:30'), 'Mittagessen');

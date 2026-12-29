@@ -21,10 +21,12 @@ const PATHS = {
   walk: 'M12.5 5.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3ZM9 22l2.5-6L9 13l1.5-5L14 11h3M11.5 16l3 2 1 4M6.5 12.5 8 9l2.500-1',
   bag: 'M6 9a6 6 0 0 1 12 0v12H6ZM9.500 3.500V2h5v1.500M9 21v-7h6v7', place: 'M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0ZM12 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z',
   heart: 'M20.8 5.6a5.5 5.5 0 0 0-7.8 0L12 6.700l-1-1.100a5.500 5.500 0 0 0-7.800 7.800L12 22l8.800-8.600a5.500 5.500 0 0 0 0-7.800Z',
+  swap: 'M7 4 3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7', book: 'M4 4h6a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H4ZM20 4h-6a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h6Z',
+  prayer: 'M3 21h18M5 21v-8a7 7 0 0 1 14 0v8M12 6V3M10 21v-4a2 2 0 0 1 4 0v4',
   undo: 'M3 7v6h6M3.500 13A9 9 0 1 0 6 6.300L3 9', chart: 'M4 20V10M10 20V4M16 20v-8M22 20H2', target: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20ZM12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10ZM12 12h.01', skip: 'M5 4l10 8-10 8ZM19 5v14'
 };
 export const icon = (name, size = 24) => `<svg class="i" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${PATHS[name] ?? PATHS.info}"/></svg>`;
-export const KIND_ICON = { wake: 'sun', sleep: 'moon', ride: 'car', home: 'home', work: 'work', workend: 'work', appointment: 'calendar', training: 'dumbbell', walk: 'walk', recovery: 'heart', meal: 'utensils', prep: 'bag' };
+export const KIND_ICON = { wake: 'sun', sleep: 'moon', ride: 'car', home: 'home', work: 'work', workend: 'work', appointment: 'calendar', training: 'dumbbell', short: 'flame', prayer: 'prayer', walk: 'walk', recovery: 'heart', meal: 'utensils', prep: 'bag' };
 
 /** action = 'name' oder 'name:argument'. Der Klick wird zentral in app.js verteilt. */
 export const btn = (html, action, cls = 'btn', attrs = '') => `<button type="button" class="${cls}" data-a="${esc(action)}" ${attrs}>${html}</button>`;
@@ -41,6 +43,9 @@ export const notice = (html, kind = 'info') => `<div class="notice ${kind}">${ic
 export const empty = (ic, text, extra = '') => `<div class="empty">${icon(ic, 32)}<p>${text}</p>${extra}</div>`;
 const RATIO = { rope: [698, 691], berry: [698, 570], bench: [698, 694], wraps: [444, 420] };
 export const photo = (name, alt = '', eager = false) => `<img class="photo ${name}" src="assets/img/${name}.webp" alt="${esc(alt)}" width="${RATIO[name][0]}" height="${RATIO[name][1]}" ${eager ? '' : 'loading="lazy"'} decoding="async">`;
+/** Übungsbild. Bei zwei Bildern wechselt die Anzeige zwischen Start und Endposition. */
+const exFrame = (id, n, cls = '') => `<img class="${cls}" src="assets/ex/${id}-${n}.webp" alt="" width="384" height="384" loading="lazy" decoding="async">`;
+export const exFigure = (ex, cls = '') => ex.images ? `<span class="ex ${cls} ${ex.images > 1 ? 'two' : ''} ${ex.pattern}">${exFrame(ex.id, 1)}${ex.images > 1 ? exFrame(ex.id, 2, 'end') : ''}</span>` : ex.pattern === 'fight' ? `<span class="ex ${cls}">${photo('wraps')}</span>` : `<span class="ex none ${cls}">${icon(ex.pattern === 'cardio' ? 'walk' : 'dumbbell', cls === 'thumb' ? 26 : 72)}</span>`;
 export const bar = (value, max, label) => `<div class="bar" role="progressbar" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="${max}" aria-valuenow="${value}"><span style="transform:scaleX(${max ? Math.min(1, value / max) : 0})"></span></div>`;
 export const segmented = (label, options, current, action) => `<div class="segmented" role="group" aria-label="${esc(label)}">${options.map(([v, t]) => btn(t, `${action}:${v}`, '', `aria-pressed="${v === current}"`)).join('')}</div>`;
 

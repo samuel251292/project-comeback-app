@@ -3,6 +3,10 @@ import { fmtDay, fmtDuration, fmtNumeric, fmtShort, localParts, toTime, toMinute
 import { bar, btn, empty, esc, icon, notice, photo, primary, row, secondary, title } from '../components.js';
 import { GOALS, REMINDER_TYPES } from '../../data/defaults.js';
 import { INTOLERANCES } from '../../data/recipes.js';
+import { EQUIPMENT, SPORTS, ZONES } from '../../data/exercises.js';
+import { FOCUS } from '../../planning/programPlanner.js';
+import { CITIES, PRAYERS, PRAYER_METHODS } from '../../planning/prayerPlanner.js';
+import { credit } from './training.js';
 import { progress } from '../../planning/scheduleEngine.js';
 import { remindersBetween, reminderText } from '../../reminders/reminders.js';
 import { motivation } from './home.js';
@@ -17,9 +21,20 @@ export const PROFILE_FORMS = {
   goals: { title: 'Trainingsziele', fields: [
     { name: 'goals', label: 'Was möchtest du erreichen?', type: 'multi', options: Object.entries(GOALS) },
     { name: 'fitness', label: 'Fitnesslevel', type: 'choice', options: [['restart', 'Wiedereinstieg'], ['basic', 'Etwas Übung'], ['fit', 'Regelmäßig aktiv']] },
-    n('trainingGoal', 'Einheiten pro Woche', 1, 5, { required: true }), n('availableMin', 'Verfügbare Zeit pro Einheit in Minuten', 10, 240, { required: true, hint: 'Unter 25 Minuten wird die Einheit gekürzt.' }),
+    { name: 'trainingGoal', label: 'Wie oft möchtest du trainieren?', type: 'select', num: true, options: [[1, 'Einmal pro Woche'], [2, 'Zweimal pro Woche'], [3, 'Dreimal pro Woche'], [4, 'Viermal pro Woche'], [5, 'Fünfmal pro Woche'], [6, 'Sechsmal pro Woche'], [7, 'Jeden freien Tag']], hint: 'Die App plant um deine Dienste herum und wechselt fordernde und lockere Tage ab.' }, n('availableMin', 'Verfügbare Zeit pro Einheit in Minuten', 10, 240, { required: true, hint: 'Unter 25 Minuten wird die Einheit gekürzt.' }),
     { name: 'comebackStart', label: 'Tag 1 deines Comebacks', type: 'date' }, { name: 'trainingStart', label: 'Training planen ab', type: 'date' },
     { name: 'sound', label: 'Töne im Timer', type: 'check' }] },
+  gear: { title: 'Geräte und Vorlieben', fields: [
+    { name: 'equipment', label: 'Was hast du zur Verfügung?', type: 'multi', options: Object.entries(EQUIPMENT) },
+    { name: 'sports', label: 'Was machst du gern?', type: 'multi', options: Object.entries(SPORTS) },
+    { name: 'spare', label: 'Welche Zonen sollen geschont werden?', type: 'multi', options: Object.entries(ZONES), hint: 'Übungen mit starker Belastung dort werden ausgelassen. Das ersetzt keine ärztliche Abklärung.' },
+    { name: 'impactOk', label: 'Sprünge sind für mich freigegeben', type: 'check', hint: 'Nur nötig, wenn Rücken, Hüfte oder Knie geschont werden. Besprich es vorher mit Arzt oder Physiotherapeut.' },
+    { name: 'shortUnits', label: 'Kurzprogramm an Diensttagen', type: 'check', hint: 'Freiwillige 8 Minuten, wenn daneben genug Schlaf bleibt.' }] },
+  prayer: { title: 'Gebetszeiten', intro: 'Die Zeiten werden auf dem Gerät berechnet und können von denen deiner Moschee abweichen. Gleiche sie mit den Korrekturen an.', fields: [
+    { name: 'prayer.on', label: 'Gebetszeiten anzeigen', type: 'check' }, { name: 'prayer.city', label: 'Ort', type: 'select', options: Object.entries(CITIES).map(([k, c]) => [k, c[0]]) },
+    n('prayer.lat', 'Breitengrad (nur bei eigenen Koordinaten)', -65, 65, { step: 'any' }), n('prayer.lon', 'Längengrad (nur bei eigenen Koordinaten)', -180, 180, { step: 'any' }),
+    { name: 'prayer.method', label: 'Berechnung', type: 'select', options: Object.entries(PRAYER_METHODS) }, { name: 'prayer.madhab', label: 'Asr', type: 'choice', options: [['shafi', 'Standard'], ['hanafi', 'Hanafi']] },
+    ...Object.entries(PRAYERS).map(([k, t]) => n('prayer.' + k, `${t}: Korrektur in Minuten`, -60, 60, { required: true }))] },
   work: { title: 'Arbeit und Alltag', fields: [
     { name: 'workStyle', label: 'Arbeitsweise', type: 'choice', options: [['shift', 'Schichtarbeit'], ['regular', 'Regelmäßige Arbeitszeiten']] },
     n('travelMin', 'Übliche Fahrzeit in Minuten', 0, 600, { required: true, hint: 'Gilt, wenn beim Einsatzort nichts eingetragen ist.' }), n('prepMin', 'Vorbereitung vor der Abfahrt in Minuten', 0, 240, { required: true }),
@@ -47,12 +62,14 @@ export function profileView({ planner, today }) {
     ${row({ ic: 'shield', label: 'Daten und Datenschutz', sub: 'Export, Import, Sicherung, Löschen', action: 'page:data' })}</div></section>
     <section class="glass pane"><h2 class="h2">Einstellungen</h2>
     ${row({ ic: 'user', label: 'Persönliche Daten', sub: [p.heightCm && p.heightCm + ' cm', p.weightKg && p.weightKg.toLocaleString('de-AT') + ' kg'].filter(Boolean).join(' · ') || 'Freiwillig', action: 'edit:personal' })}
-    ${row({ ic: 'target', label: 'Trainingsziele', sub: `${p.goals.map(g => GOALS[g]).join(', ') || 'Noch keine gewählt'} · ${p.trainingGoal}× pro Woche`, action: 'edit:goals' })}
+    ${row({ ic: 'target', label: 'Trainingsziele', sub: `${p.goals.map(g => GOALS[g]).join(', ') || 'Noch keine gewählt'} · ${p.trainingGoal === 7 ? 'jeden freien Tag' : p.trainingGoal + '× pro Woche'}`, action: 'edit:goals' })}
+    ${row({ ic: 'dumbbell', label: 'Geräte und Vorlieben', sub: [p.equipment.length ? p.equipment.map(e => EQUIPMENT[e]).join(', ') : 'Nur Körpergewicht', p.spare.length && 'schont ' + p.spare.map(z => ZONES[z]).join(', ')].filter(Boolean).join(' · '), action: 'edit:gear' })}
     ${row({ ic: 'work', label: 'Arbeit und Alltag', sub: `${p.workStyle === 'shift' ? 'Schichtarbeit' : 'Regelmäßige Arbeitszeiten'} · Fahrzeit ${fmtDuration(p.travelMin)}`, action: 'edit:work' })}
     ${row({ ic: 'place', label: 'Einsatzorte', sub: state.locations.map(l => esc(l.name)).join(', ') || 'Noch keine', action: 'page:locations' })}
     ${row({ ic: 'bed', label: 'Schlaf', sub: `${fmtDuration(p.sleepMin)} · aufstehen ${p.wakeTime} · heute schlafen ab ${localParts(next.bed, planner.tz).time}`, action: 'edit:sleep' })}
     ${row({ ic: 'apple', label: 'Ernährung', sub: diet || 'Keine Vorgaben', action: 'edit:diet' })}
-    <p class="muted">PROJECT COMEBACK 0.3 · Lokale Version</p></section></div>`;
+    ${row({ ic: 'prayer', label: 'Gebetszeiten', sub: p.prayer.on ? CITIES[p.prayer.city][0] : 'Ausgeschaltet', action: 'edit:prayer' })}
+    <p class="muted">PROJECT COMEBACK 0.4 · Lokale Version</p>${credit}</section></div>`;
 }
 export function progressView({ planner, today }) {
   const s = progress(planner, today), max = Math.max(s.goal, ...s.weeks.map(w => w.count), 1), { logs } = planner.state;
@@ -60,7 +77,7 @@ export function progressView({ planner, today }) {
     <div class="kpis"><div><b>${s.total}</b><small>Einheiten</small></div><div><b>${s.minutes}</b><small>Minuten</small></div><div><b>${s.streak}</b><small>in Serie</small></div></div>
     <h2 class="h3">Training pro Woche</h2><ol class="chart" style="--max:${max}">${s.weeks.map(w => `<li><b>${w.count}</b><i style="height:${100 * w.count / max}%"></i><small>${w.from.slice(8)}.${w.from.slice(5, 7)}.</small></li>`).join('')}</ol>
     <p class="muted">Woche ab dem jeweiligen Montag. Dienste, Krankheit und Erholungstage unterbrechen deine Serie nicht.</p></section>
-    <section class="glass pane"><h2 class="h2">Abgeschlossen</h2>${Object.keys(logs).sort().reverse().map(d => row({ ic: 'check', label: fmtDay(d) + ' ' + d.slice(0, 4), sub: `Stufe ${logs[d].stage} · ${logs[d].rounds} Runden${logs[d].feel ? ' · ' + { easy: 'leicht', ok: 'passend', hard: 'zu hart' }[logs[d].feel] : ''}`, value: fmtDuration(logs[d].minutes) })).join('') || empty('dumbbell', 'Hier erscheint deine erste Einheit.', secondary('Zum Training', 'page:gym'))}</section></div>`;
+    <section class="glass pane"><h2 class="h2">Abgeschlossen</h2>${Object.keys(logs).sort().reverse().map(d => row({ ic: 'check', label: fmtDay(d) + ' ' + d.slice(0, 4), sub: `${FOCUS[logs[d].focus].title} · Stufe ${logs[d].stage}${logs[d].feel ? ' · ' + { easy: 'leicht', ok: 'passend', hard: 'zu hart' }[logs[d].feel] : ''}`, value: fmtDuration(logs[d].minutes) })).join('') || empty('dumbbell', 'Hier erscheint deine erste Einheit.', secondary('Zum Training', 'page:gym'))}</section></div>`;
 }
 export function remindersView({ planner, now, notifier }) {
   const r = planner.state.reminders, perm = notifier.permission(), soon = remindersBetween(planner, now, now + 24 * 3600000).slice(0, 6);

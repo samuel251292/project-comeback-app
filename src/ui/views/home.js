@@ -16,7 +16,7 @@ export function greeting(planner, now) {
   if (h >= 11 && h < 18) return 'Guten Tag';
   return h >= 18 ? 'Guten Abend' : 'Gute Nacht';
 }
-const CTA = { wake: ['Check-in starten', 'right'], training: ['Training starten', 'right'], meal: ['Mahlzeit öffnen', 'right'] };
+const CTA = { wake: ['Check-in starten', 'right'], training: ['Training starten', 'right'], short: ['Kurzprogramm öffnen', 'right'], meal: ['Mahlzeit öffnen', 'right'] };
 export function weekStrip(planner, date, today, action = 'select') {
   const from = startOfWeek(date);
   return `<div class="week-head">${iconBtn('left', 'Vorherige Woche', `${action}:${addDays(date, -7)}`)}<span>KW ${isoWeek(date)} · ${fmtMonth(date)}</span>${iconBtn('right', 'Nächste Woche', `${action}:${addDays(date, 7)}`)}</div>
@@ -61,7 +61,7 @@ export function homeView({ planner, ui, now, today }) {
   const quick = `<section class="stats" aria-label="Kurzüberblick">
     ${stat('bed', slept, 'Schlaf', check ? 'geschlafen' : 'geplant', `checkin:${date}`)}
     ${stat('work', duty, 'Dienst', dutySub, `day:${date}`)}
-    ${stat('dumbbell', trainText, 'Training', info.outcome && !info.training && !info.trained ? 'Erholung' : `Stufe ${p.stage}`, `gym:${date}`)}</section>`;
+    ${stat('dumbbell', trainText, 'Training', info.outcome && !info.training && !info.trained ? 'Erholung' : info.short && !info.training ? 'Kurz möglich' : `Stufe ${p.stage}`, `gym:${date}`)}</section>`;
 
   const alerts = [
     p.comebackStart > today && isToday ? notice(`Dein Plan startet am ${fmtDay(p.comebackStart)}. Bis dahin siehst du nur die Grundstruktur.<br>${btn('Ersten Trainingstag ansehen', `select:${firstTraining(planner, today) ?? p.comebackStart}`, 'link')}`) : '',
@@ -88,8 +88,8 @@ export function homeView({ planner, ui, now, today }) {
     <p>${localParts(sleep.bed, planner.tz).time}–${localParts(sleep.wake, planner.tz).time} Uhr<br>${sleep.reason}</p>
     ${sleep.missing >= 15 ? `<p class="warn-text">${fmtDuration(sleep.missing)} unter deinem Bedarf</p>` : ''}${btn(check ? 'Check-in ändern' : 'Check-in starten', `checkin:${date}`, 'link')}</section>`;
   const upcoming = info.training && !info.trained ? date : planner.nextTraining(date);
-  const trainCard = `<section class="card glass wide-only"><p class="eyebrow">Training</p><h2 class="h3">${upcoming === date ? 'Heute: Seil & Kraft' : upcoming ? fmtDay(upcoming) : 'Kein Termin geplant'}</h2>
-    <p>${info.unit.rounds} Runden · ${info.unit.jump} Sek. Seil, ${info.unit.walk} Sek. Gehen</p>${btn('Training öffnen', `gym:${upcoming ?? date}`, 'link')}</section>`;
+  const trainCard = `<section class="card glass wide-only"><p class="eyebrow">Training</p><h2 class="h3">${upcoming === date ? 'An diesem Tag' : upcoming ? fmtDay(upcoming) : 'Kein Termin geplant'}</h2>
+    <p>${upcoming ? `${planner.unitFor(upcoming).title} · ca. ${planner.unitFor(upcoming).minutes} min` : 'Prüfe deine Trainingsziele.'}</p>${btn('Training öffnen', `gym:${upcoming ?? date}`, 'link')}</section>`;
   return `<div class="dashboard"><div class="col-main">${hero}${quick}<div class="cards">${sleepCard}${trainCard}${food}${prog}</div></div><div class="col-side">${month}${agenda}</div></div>`;
 }
 const firstTraining = (planner, today) => planner.nextTraining(today);

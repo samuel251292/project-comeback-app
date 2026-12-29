@@ -86,17 +86,19 @@ const HOWTO = {
   work: 'Die Mahlzeiten im Dienst sind schon eingeplant.', workend: 'Geschafft. Jetzt sicher nach Hause.', home: 'Tasche ausräumen, umziehen, zur Ruhe kommen.',
   walk: 'Etwa 20 Minuten locker gehen. Du solltest dabei normal reden können.', recovery: 'Keine Belastung einplanen. Ausruhen, trinken, früh schlafen.',
   prep: 'Mahlzeiten für den Dienst einpacken, Smoothie-Zutaten abwiegen und kalt stellen, Kleidung und Schlüssel herrichten, Wecker stellen.',
-  appointment: 'Eigener Termin.', training: 'Aufwärmen, Seilspringen im Wechsel mit Gehen, danach eine Runde Kraft.'
+  appointment: 'Eigener Termin.', training: 'Alle Übungen mit Bildern und Anleitung findest du im Training.', short: 'Acht Minuten ohne Geräte: aufwärmen, sechs Übungen, kurz dehnen. Freiwillig, nur wenn du dich fit fühlst.',
+  prayer: 'Nimm dir Zeit. Das Training plant um die Gebete herum.'
 };
 export function taskSheet(item) {
-  const key = item.date + '|' + item.id, fixed = ['ride', 'work', 'workend', 'home', 'appointment'].includes(item.kind);
+  const key = item.date + '|' + item.id, fixed = ['ride', 'work', 'workend', 'home', 'appointment', 'prayer'].includes(item.kind);
   const how = item.kind === 'meal' ? (item.togo ? 'Diese Mahlzeit fällt in den Dienst. Bereite sie vorher zu und nimm sie mit.' : 'In Ruhe essen, möglichst nicht nebenbei.') : HOWTO[item.kind] ?? '';
   return {
     title: esc(item.title), kind: 'center', submit: 'task-move',
     body: `<p class="task-time">${icon(KIND_ICON[item.kind] ?? 'clock', 28)}<time>${item.time}</time><span>${fmtDay(item.date)}${item.duration ? ` · ${fmtDuration(item.duration)}` : ''}</span></p>${item.sub ? `<p>${esc(item.sub)}</p>` : ''}<h3 class="h3">So geht’s</h3><p>${how}</p>
       ${item.kind === 'meal' ? row({ ic: 'utensils', label: 'Rezept wählen oder ansehen', action: `meal-recipe:${item.meal}` }) : ''}
       ${item.kind === 'training' ? row({ ic: 'play', label: 'Zum Training', action: `gym:${item.date}` }) : ''}${item.kind === 'wake' ? row({ ic: 'sun', label: 'Check-in öffnen', action: `checkin:${item.date}` }) : ''}
-      ${fixed ? `<p class="muted">Diese Zeit kommt aus deinem Kalender. Ändere sie dort.</p>${secondary('Im Kalender öffnen', 'day:' + item.date, 'calendar')}` : item.status === 'done' ? '' : `<div class="move">${field({ name: 'time', label: 'Uhrzeit verschieben', type: 'time', required: true, hint: 'Verschobene Einträge bleiben fixiert, bis du sie zurücksetzt.' }, item.time)}<button class="btn secondary">${icon('clock', 20)}<span>Verschieben</span></button></div>`}
+      ${item.kind === 'short' ? row({ ic: 'play', label: 'Zum Kurzprogramm', action: `gym:${item.date}|short` }) : ''}
+      ${item.kind === 'prayer' ? secondary('Gebetszeiten einstellen', 'edit:prayer', 'edit') : fixed ? `<p class="muted">Diese Zeit kommt aus deinem Kalender. Ändere sie dort.</p>${secondary('Im Kalender öffnen', 'day:' + item.date, 'calendar')}` : item.status === 'done' ? '' : `<div class="move">${field({ name: 'time', label: 'Uhrzeit verschieben', type: 'time', required: true, hint: 'Verschobene Einträge bleiben fixiert, bis du sie zurücksetzt.' }, item.time)}<button class="btn secondary">${icon('clock', 20)}<span>Verschieben</span></button></div>`}
       ${item.pinned || item.status ? secondary('Zurücksetzen', 'task-reset:' + key, 'undo') : ''}<p class="form-error" role="alert" hidden></p>`,
     footer: item.status === 'done' ? '' : `${item.status === 'skipped' || fixed ? '' : secondary('Überspringen', 'task-skip:' + key, 'skip')}${primary('Erledigt', 'task-done:' + key, 'check')}`
   };

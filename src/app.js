@@ -18,7 +18,8 @@ import { checkEvent, customForm, eventForm, eventSummary, locationForm, previewS
 import { homeView } from './ui/views/home.js';
 import { countdown } from './ui/views/timeline.js';
 import { calendarView, locationsView } from './ui/views/calendar.js';
-import { clockText, feedbackForm, ringOffset, strengthView, timerView, trainingView, warmupView } from './ui/views/training.js';
+import { callText, clockText, exerciseSheet, feedbackForm, finishView, libraryView, ringOffset, timerView, trainingView } from './ui/views/training.js';
+import { exerciseById, ZONES } from './data/exercises.js';
 import { dayMeals, foodView, recipeView } from './ui/views/food.js';
 import { CHECK_STEPS, checkinResult, checkinView } from './ui/views/checkin.js';
 import { PROFILE_FORMS, dataView, profileView, progressView, remindersView, welcomeView } from './ui/views/profile.js';
@@ -31,7 +32,7 @@ let session = timer.validSession(store.readSession()) ? store.readSession() : nu
 let pending = null, draft = null, wakeLock = null, audio = null;
 const today = () => localParts(Date.now(), state.profile.timezone).date;
 const uid = () => (globalThis.crypto?.randomUUID?.() ?? 'id-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
-const ui = { page: 'home', date: today(), calMode: 'month', multi: null, recipe: null, recipeMeal: 'breakfast', portion: 1, check: null, autoPaused: false };
+const ui = { page: 'home', date: today(), calMode: 'month', multi: null, recipe: null, recipeMeal: 'breakfast', portion: 1, check: null, pauseReason: '', short: false, reps: 0, pattern: 'all' };
 
 // ---- Zustand ----
 function commit(next) {
@@ -68,17 +69,22 @@ const record = (item, o) => ({ status: null, pinned: !!item.pinned, time: item.t
 function markDone(item) { setTask(item.date, item.id, record(item, { status: 'done' })); }
 
 // ---- Zeichnen ----
-const PARENT = { warmup: 'gym', strength: 'gym', recipe: 'food', calendar: 'home', checkin: 'home', result: 'home', locations: 'calendar', reminders: 'profile', data: 'profile', progress: 'profile' };
+const PARENT = { library: 'gym', recipe: 'food', calendar: 'home', checkin: 'home', result: 'home', locations: 'calendar', reminders: 'profile', data: 'profile', progress: 'profile' };
 const TABS = [['home', 'home', 'Heute'], ['gym', 'dumbbell', 'Training'], ['food', 'apple', 'Ernährung'], ['profile', 'user', 'Profil'], ['calendar', 'calendar', 'Kalender']];
 let drawnPage = null;
+/** Hinweis während der Einheit, wenn ein Gebet bevorsteht. */
+function prayerNote(now) {
+  const p = session && planner.prayers(today()).find(x => x.ms > now && x.ms - now < 10 * MIN);
+  return p ? `${p.title} um ${localParts(p.ms, state.profile.timezone).time} Uhr. Die Einheit pausiert dann von selbst.` : '';
+}
 function currentView(ctx) {
   if (!state.onboarded) return ui.page === 'data' ? dataView(ctx) : welcomeView(ctx);
-  if (session && (ui.page === 'gym' || ui.page === 'timer')) return timer.isFinished(session) ? strengthView(ctx) : timerView(ctx);
-  return ({ home: homeView, calendar: calendarView, gym: trainingView, warmup: warmupView, food: foodView, recipe: recipeView, checkin: checkinView, result: checkinResult, profile: profileView, progress: progressView, reminders: remindersView, data: dataView, locations: locationsView }[ui.page] ?? homeView)(ctx);
+  if (session && (ui.page === 'gym' || ui.page === 'timer')) return timer.isFinished(session) ? finishView(ctx) : timerView(ctx);
+  return ({ home: homeView, calendar: calendarView, gym: trainingView, library: libraryView, food: foodView, recipe: recipeView, checkin: checkinView, result: checkinResult, profile: profileView, progress: progressView, reminders: remindersView, data: dataView, locations: locationsView }[ui.page] ?? homeView)(ctx);
 }
 function render() {
   const now = Date.now(), t = today(), active = !!session && ui.page === 'gym', running = active && !timer.isFinished(session);
-  const ctx = { planner, ui, now, today: t, session, store, notifier, next: nextAction(planner, now) };
+  const ctx = { planner, ui, now, today: t, session, store, notifier, next: nextAction(planner, now), prayer: prayerNote(now) };
   const tab = TABS.some(x => x[0] === ui.page) ? ui.page : ['gym', 'food', 'profile', 'home', 'calendar'].find(x => PARENT[ui.page] === x) ?? 'home';
   const key = focusKey(), inDialog = !!document.activeElement?.closest?.('dialog');
   document.body.classList.toggle('focus-mode', running || !state.onboarded);
@@ -153,13 +159,24 @@ function beep(high) {
 async function keepAwake(on) {
   try { if (on) wakeLock ??= await navigator.wakeLock?.request('screen'); else { await wakeLock?.release(); wakeLock = null; } wakeLock?.addEventListener('release', () => { wakeLock = null; }); } catch { wakeLock = null; }
 }
-function setSession(s) { session = s; store.writeSession(s); keepAwake(!!s && !s.paused && !timer.isFinished(s)); }
+function setSession(s) {
+  const st = s && timer.currentStep(s); if (st?.t === 'reps' && (session?.step !== s.step || !ui.reps)) ui.reps = st.goal;
+  session = s; store.writeSession(s); keepAwake(!!s && !s.paused && !timer.isFinished(s));
+}
 function tick() {
   if (!session || session.paused || timer.isFinished(session)) return;
   const now = Date.now(), next = timer.catchUp(session, now);
-  if (next.step !== session.step) { setSession(next); beep(next.step % 2 === 1); if (ui.page === 'gym') render(); return; }
+  const due = planner.prayers(today()).find(p => p.ms > session.startedAt && p.ms <= now && now - p.ms < 20 * MIN && !session.prayed?.includes(p.id));
+  if (due && timer.currentStep(next)?.t === 'rest') {
+    setSession({ ...timer.pause(next, now), prayed: [...(session.prayed ?? []), due.id] });
+    ui.pauseReason = `Es ist Zeit für ${due.title}. Die Einheit wartet auf dich.`; beep(true);
+    if (ui.page === 'gym') render();
+    return;
+  }
+  if (next.step !== session.step) { setSession(next); beep(!!timer.currentStep(next)?.work || timer.currentStep(next)?.t === 'reps'); if (ui.page === 'gym') render(); return; }
   const clock = $('#clock');
   if (clock) { clock.textContent = clockText(session, now); $('#ring').setAttribute('stroke-dashoffset', ringOffset(session, now)); }
+  const call = $('#call'); if (call) { const t = callText(session, now); if (call.textContent !== t) call.textContent = t; }
 }
 
 // ---- Erinnerungen ----
@@ -202,10 +219,16 @@ async function importText(text) {
 
 // ---- Aktionen (data-a="name:argument") ----
 const actions = {
-  page: p => go(p, p === 'home' ? { date: today(), multi: null } : p === 'calendar' ? {} : { multi: null }),
+  page: p => go(p, p === 'gym' ? { short: false, multi: null } : p === 'home' ? { date: today(), multi: null } : p === 'calendar' ? {} : { multi: null }),
   select: d => { ui.page === 'home' ? Object.assign(ui, { date: clampDate(d) }) : go('home', { date: clampDate(d) }); render(); },
   'select-home': d => go('home', { date: d, multi: null }),
-  gym: d => { closeSheet(); go('gym', { date: d }); },
+  gym: arg => { const [d, short] = arg.split('|'); closeSheet(); go('gym', { date: d, short: !!short }); },
+  exercise: arg => { const [id, slot] = arg.split('|'); openSheet(exerciseSheet(exerciseById(id), slot, state)); },
+  swap: arg => { const [slot, id] = arg.split('|'); patch({ ladder: { ...state.ladder, [slot]: id } }); closeSheet(); render(); toast(`${exerciseById(id).name} ist ab jetzt eingeplant.`); },
+  pattern: p => { ui.pattern = p; render(); },
+  reps: n => { ui.reps = Math.max(0, Math.min(200, ui.reps + +n)); render(); },
+  'set-done': () => { const reps = ui.reps; ui.pauseReason = ''; setSession(timer.completeSet(session, Date.now(), reps)); beep(false); render(); },
+  'skip-exercise': () => { ui.pauseReason = ''; setSession(timer.skipExercise(session, Date.now())); render(); },
   day: d => { closeSheet(); go('calendar', { date: d, calMode: 'month', multi: null }); },
   calendar: () => go('calendar'),
   'cal-mode': m => { Object.assign(ui, { calMode: m, multi: null }); render(); },
@@ -235,9 +258,9 @@ const actions = {
     if (!await confirmDialog({ title: 'Einsatzort löschen?', text: `${esc(l.name)}${used ? ` wird von ${used} Diensten verwendet. Für sie gilt danach die Fahrzeit aus dem Profil.` : ''}`, yes: 'Löschen', danger: true })) return;
     propose(`${l.name} gelöscht`, { locations: state.locations.filter(x => x.id !== l.id), events: state.events.map(e => e.locationId === l.id ? { ...e, locationId: '' } : e) }, { done: 'Einsatzort gelöscht.' });
   },
-  toggle: key => { const i = findItem(key); if (!i) return; if (i.status === 'done') setTask(i.date, i.id, i.pinned ? record(i, {}) : null); else if (i.kind === 'training') return go('gym', { date: i.date }); else markDone(i); render(); },
+  toggle: key => { const i = findItem(key); if (!i) return; if (i.status === 'done') setTask(i.date, i.id, i.pinned ? record(i, {}) : null); else if (i.kind === 'training') return go('gym', { date: i.date, short: false }); else markDone(i); render(); },
   task: key => { const i = findItem(key); if (i) { draft = { task: i }; openSheet(taskSheet(i)); } },
-  'task-done': key => { const i = findItem(key); if (i.kind === 'training' && !state.logs[i.date]) { closeSheet(); return go('gym', { date: i.date }); } markDone(i); closeSheet(); render(); toast('Erledigt.'); },
+  'task-done': key => { const i = findItem(key); if (i.kind === 'training' && !state.logs[i.date]) { closeSheet(); return go('gym', { date: i.date, short: false }); } markDone(i); closeSheet(); render(); toast('Erledigt.'); },
   'task-skip': key => { const i = findItem(key); setTask(i.date, i.id, record(i, { status: 'skipped' })); closeSheet(); render(); toast('Übersprungen. Das ist in Ordnung.'); },
   'task-reset': key => { const i = findItem(key); setTask(i.date, i.id, null); closeSheet(); render(); },
   'meal-recipe': kind => { const { task } = draft, c = mealChoice(state, task.date, kind); closeSheet(); c.recipe ? go('recipe', { date: task.date, recipe: c.recipe, recipeMeal: kind, portion: c.portion }) : go('food', { date: task.date }); },
@@ -260,11 +283,11 @@ const actions = {
   'check-step': n => { ui.check.step = Math.max(0, Math.min(CHECK_STEPS.length - 1, ui.check.step + +n)); render(); $('#app').focus({ preventScroll: true }); },
   'check-complaint': k => { const v = ui.check.values; v.complaints = v.complaints.includes(k) ? v.complaints.filter(x => x !== k) : [...v.complaints, k]; render(); },
   'check-save': () => { const { date, values } = ui.check; commit({ ...state, checkins: { ...state.checkins, [date]: { ...values } } }); const w = planner.dayPlan(date).find(i => i.id === 'wake'); if (w && w.status !== 'done') markDone(w); go('result'); },
-  start: () => { try { audio ??= new AudioContext(); audio.resume(); } catch { audio = null; } setSession(timer.createSession(ui.date, planner.dayInfo(ui.date).unit, Date.now())); ui.autoPaused = false; go('gym'); },
-  pause: () => { const now = Date.now(); if (session.paused) { try { audio ??= new AudioContext(); audio.resume(); } catch { audio = null; } } ui.autoPaused = false; setSession(session.paused ? timer.resume(session, now) : timer.pause(session, now)); render(); },
-  skip: () => { setSession(timer.skip(session, Date.now())); render(); },
+  start: () => { try { audio ??= new AudioContext(); audio.resume(); } catch { audio = null; } setSession(timer.createSession(ui.date, ui.short ? planner.shortUnit(ui.date) : planner.unitFor(ui.date), Date.now())); ui.pauseReason = ''; go('gym'); },
+  pause: () => { const now = Date.now(); if (session.paused) { try { audio ??= new AudioContext(); audio.resume(); } catch { audio = null; } } ui.pauseReason = ''; setSession(session.paused ? timer.resume(session, now) : timer.pause(session, now)); render(); },
+  skip: () => { ui.pauseReason = ''; setSession(timer.skip(session, Date.now())); render(); },
   abort: async () => { if (await confirmDialog({ title: 'Training beenden?', text: 'Die Einheit wird nicht gespeichert.', yes: 'Beenden', danger: true })) { setSession(null); go('gym'); } },
-  feedback: () => openSheet({ title: 'Kurze Rückmeldung', body: feedbackForm + '<p class="form-error" role="alert" hidden></p>', submit: 'feedback', footer: `<button class="btn primary"><span>Einheit speichern</span>${icon('check', 20)}</button>` }),
+  feedback: () => openSheet({ title: 'Kurze Rückmeldung', body: feedbackForm() + '<p class="form-error" role="alert" hidden></p>', submit: 'feedback', footer: `<button class="btn primary"><span>Einheit speichern</span>${icon('check', 20)}</button>` }),
   stage: async s => { if (s === state.profile.stage) return; const up = STAGE_ORDER.indexOf(s) > STAGE_ORDER.indexOf(state.profile.stage); if (await confirmDialog({ title: `Zu Stufe ${s} wechseln?`, text: up ? 'Steigere nur, wenn sich die letzten Einheiten gut angefühlt haben.' : 'Du kannst jederzeit wieder wechseln.', yes: 'Wechseln' })) { patch({ profile: { ...state.profile, stage: s } }); render(); toast(`Stufe ${s} ist eingestellt.`); } },
   edit: key => openSheet(profileForm(key, state.profile)),
   custom: id => { const c = state.reminders.custom.find(x => x.id === id) ?? { id: uid(), title: '', time: '', date: '', lead: 0, on: true }; draft = { custom: c }; openSheet(customForm(c, id === 'new')); },
@@ -278,7 +301,7 @@ const actions = {
   wipe: async () => { if (!await confirmDialog({ title: 'Alle Daten löschen?', text: 'Dienste, Profil, Check-ins, Trainings und Sicherungen werden endgültig von diesem Gerät gelöscht. Das lässt sich nicht rückgängig machen.', yes: 'Endgültig löschen', danger: true })) return; setSession(null); store.wipe(); state = emptyState(); planner = createPlanner(state); go('home'); toast('Alle Daten gelöscht.'); },
   'start-own': () => openSheet(startForm(emptyState().profile))
 };
-const START_FIELDS = [['personal', 'name'], ['work', 'workStyle'], ['sleep', 'sleepMin'], ['sleep', 'wakeTime'], ['work', 'travelMin'], ['goals', 'goals'], ['goals', 'trainingGoal'], ['diet', 'diet.halal']];
+const START_FIELDS = [['personal', 'name'], ['work', 'workStyle'], ['sleep', 'sleepMin'], ['sleep', 'wakeTime'], ['work', 'travelMin'], ['goals', 'goals'], ['goals', 'trainingGoal'], ['gear', 'equipment'], ['gear', 'sports'], ['gear', 'spare'], ['diet', 'diet.halal']];
 const startField = ([g, n]) => PROFILE_FORMS[g].fields.find(f => f.name === n);
 function startForm(p) {
   return { title: 'Dein Profil', kind: 'center', submit: 'start', body: `<p>Alles lässt sich später ändern. Dein Comeback beginnt heute.</p>${START_FIELDS.map(startField).map(f => field(f, f.name.split('.').reduce((o, k) => o[k], p))).join('')}<p class="form-error" role="alert" hidden></p>`, footer: '<button class="btn primary"><span>Loslegen</span></button>' };
@@ -306,17 +329,23 @@ const submits = {
   feedback: form => {
     const f = new FormData(form), feel = f.get('feel'), pain = f.get('pain');
     if (!feel || !pain) return showError(form, 'Bitte beide Fragen beantworten.');
-    const { date, unit } = session, log = { stage: unit.stage, reduced: unit.reduced, minutes: timer.activeMinutes(session, Date.now()), rounds: unit.rounds, feel, pain: pain === 'yes' };
-    const item = planner.dayPlan(date).find(i => i.kind === 'training');
+    const { date, unit } = session, short = unit.focus === 'short', zone = pain === 'yes' ? f.get('zone') || null : null;
+    const log = { stage: unit.stage, reduced: unit.reduced, minutes: timer.activeMinutes(session, Date.now()), rounds: unit.rounds, feel, pain: pain === 'yes', focus: unit.focus, short, zone, ex: session.results };
+    const item = planner.dayPlan(date).find(i => i.kind === (short ? 'short' : 'training'));
+    if (short && state.logs[date] && !state.logs[date].short) { setSession(null); closeSheet(); go('gym', { date, short: false }); return toast('Kurzprogramm erledigt. Deine volle Einheit bleibt gespeichert.'); }
     patch({ logs: { ...state.logs, [date]: log } });
     if (item) markDone(item);
-    setSession(null); closeSheet(); go('gym', { date }); toast('Einheit gespeichert. Stark!');
+    setSession(null); closeSheet(); go('gym', { date, short }); toast('Einheit gespeichert. Stark!');
+    if (zone && !state.profile.spare.includes(zone)) confirmDialog({ title: `${ZONES[zone]} schonen?`, text: 'Übungen, die dort stark belasten, werden ab jetzt ausgelassen. Halten die Beschwerden an, lass sie ärztlich abklären.', yes: 'Schonen' }).then(ok => { if (ok) { patch({ profile: { ...state.profile, spare: [...state.profile.spare, zone] } }); render(); } });
   },
   profile: (form, key) => {
     const next = readProfile(form, key, state.profile), clean = cleanProfile(next);
     const wrong = PROFILE_FORMS[key].fields.find(f => { const get = o => f.name.split('.').reduce((a, k) => a?.[k], o); return !f.list && f.type !== 'multi' && (f.required && (get(next) === null || get(next) === '') || (get(next) ?? '') !== '' && get(next) !== get(clean)); });
     if (wrong) return showError(form, `Bitte „${wrong.label}“ prüfen.`);
     if (!!clean.restStart !== !!clean.restEnd) return showError(form, 'Bitte Beginn und Ende der Ruhephase eintragen.');
+    if (clean.prayer.on && clean.prayer.city === 'custom' && (clean.prayer.lat === null || clean.prayer.lon === null)) return showError(form, 'Bitte Breiten- und Längengrad eintragen.');
+    const askPrayer = clean.diet.halal && !state.profile.diet.halal && !clean.prayer.on;
+    if (askPrayer) confirmDialog({ title: 'Gebetszeiten anzeigen?', text: 'Die App kann die fünf Gebete im Tagesplan zeigen und das Training darum herum planen.', yes: 'Einrichten' }).then(ok => { if (ok) openSheet(profileForm('prayer', { ...state.profile, prayer: { ...state.profile.prayer, on: true } })); });
     propose(PROFILE_FORMS[key].title, { profile: clean }, { adjust: () => openSheet(profileForm(key, clean)), done: 'Einstellungen gespeichert.' });
   },
   custom: form => {
@@ -327,7 +356,7 @@ const submits = {
   start: async form => {
     const p = emptyState().profile, f = new FormData(form), t = today();
     for (const x of START_FIELDS.map(startField)) { const [a, b] = x.name.split('.'), v = x.type === 'check' ? f.get(x.name) === 'on' : x.type === 'multi' ? f.getAll(x.name) : x.type === 'number' || x.num ? Number(f.get(x.name)) : f.get(x.name); if (b) p[a][b] = v; else p[a] = v; }
-    if (!isTime(p.wakeTime) || !(p.trainingGoal >= 1 && p.trainingGoal <= 5) || !(p.travelMin >= 0 && p.travelMin <= 600)) return showError(form, 'Bitte Aufstehzeit, Fahrzeit und Einheiten prüfen.');
+    if (!isTime(p.wakeTime) || !(p.trainingGoal >= 1 && p.trainingGoal <= 7) || !(p.travelMin >= 0 && p.travelMin <= 600)) return showError(form, 'Bitte Aufstehzeit, Fahrzeit und Einheiten prüfen.');
     const next = { ...emptyState(), onboarded: true, profile: cleanProfile({ ...p, comebackStart: t, trainingStart: t }) };
     if (state.onboarded) { closeSheet(); return replaceState(next, 'Willkommen zurück.'); }
     commit(next); closeSheet(); go('home', { date: t }); toast('Dein Plan ist bereit.');
@@ -392,7 +421,7 @@ document.addEventListener('keydown', e => {
   [...document.querySelectorAll('[data-grid] [data-a]')].find(b => b.dataset.a === key)?.focus();
 });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { if (session && !session.paused && !timer.isFinished(session)) { setSession(timer.pause(timer.catchUp(session, Date.now()), Date.now())); ui.autoPaused = true; } return; }
+  if (document.hidden) { if (session && !session.paused && !timer.isFinished(session)) { setSession(timer.pause(timer.catchUp(session, Date.now()), Date.now())); ui.pauseReason = 'Pausiert, weil du die App verlassen hast.'; } return; }
   minute(true);
 });
 /** Einmal pro Intervall: Tageswechsel, Countdown, Erinnerungen. */
@@ -410,8 +439,8 @@ commit(state);
 lastToday = today();
 if (state.onboarded) freeze();
 initDialogs(() => $('#app'));
-if (session && !session.paused && !timer.isFinished(session)) { session = timer.pause(session, Date.now()); ui.autoPaused = true; }
-if (session) { ui.page = 'gym'; ui.date = session.date; }
+if (session && !session.paused && !timer.isFinished(session)) { session = timer.pause(session, Date.now()); ui.pauseReason = 'Pausiert, weil du die App verlassen hast.'; }
+if (session) { ui.page = 'gym'; ui.date = session.date; ui.reps = timer.currentStep(session)?.goal ?? 0; }
 render();
 if (loaded.status === 'migrated') toast('Deine Daten aus Version 0.2 wurden übernommen und vorher gesichert.');
 if (loaded.status === 'recovered') toast('Der gespeicherte Stand war nicht lesbar. Eine Kopie wurde gesichert.', { action: 'page:data', label: 'Ansehen' });

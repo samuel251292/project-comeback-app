@@ -2,11 +2,12 @@
 import { addDays, at, daysBetween, localParts, startOfWeek, MIN } from '../core/time.js';
 import { createEventIndex, isAbsence, resolveEvent } from './events.js';
 import { planSleep, isNightShift, isVeryEarly } from './sleepPlanner.js';
-import { createTrainingPlanner, trainingSlot } from './trainingPlanner.js';
+import { createTrainingPlanner, shortSlot, trainingSlot } from './trainingPlanner.js';
 import { planMeals, mealChoice } from './nutritionPlanner.js';
 import { assess } from './recoveryPlanner.js';
 import { findConflicts } from './conflictResolver.js';
-import { buildUnit } from '../data/trainingProgram.js';
+import { buildUnit } from './programPlanner.js';
+import { prayersFor } from './prayerPlanner.js';
 import { recipeById } from '../data/recipes.js';
 
 const ORDER = { workend: 0, home: 1, sleep: 2, wake: 3, prep: 4, ride: 5, work: 6 };
@@ -24,16 +25,24 @@ export function createPlanner(state) {
   });
   const sleepFor = memo(date => planSleep(date, { profile, commitments, checkins: state.checkins }));
   const training = createTrainingPlanner({ profile, logs: state.logs, commitments, eventsOn });
-  const slotFor = memo(date => training.isTrainingDay(date)
-    ? trainingSlot(date, { profile, wake: sleepFor(date).wake, bed: sleepFor(addDays(date, 1)).bed, commitments: commitments(date) }) : null);
+  const prayers = memo(date => prayersFor(date, profile));
+  const outcomeOn = date => assess(state.checkins[date]);
+  /** Die Einheit eines Tages. Sie wird nur gebaut, wenn sie gebraucht wird. */
+  const unitFor = memo(date => { const p = training.pick(date) ?? { focus: 'mobility', n: 0 }; return buildUnit(state, p.focus, p.n, outcomeOn(date) === 'reduced'); });
+  const shortUnit = memo(date => buildUnit(state, 'short', daysBetween('2027-01-01', date) & 1023));
+  const slotFor = memo(date => training.pick(date)
+    ? trainingSlot(date, { profile, wake: sleepFor(date).wake, bed: sleepFor(addDays(date, 1)).bed, commitments: commitments(date), prayers: prayers(date), minutes: unitFor(date).minutes }) : null);
+  const shortFor = memo(date => {
+    if (slotFor(date) || !['regular', 'reduced', null].includes(outcomeOn(date))) return null;
+    return shortSlot({ profile, sleep: sleepFor(date), bed: sleepFor(addDays(date, 1)).bed, commitments: commitments(date) });
+  });
 
   function trainingItem(date, ms) {
-    const outcome = assess(state.checkins[date]) ?? 'regular';
-    const unit = buildUnit(profile.stage, outcome === 'reduced' || profile.availableMin < 25);
+    const outcome = outcomeOn(date) ?? 'regular', unit = unitFor(date);
     if (outcome === 'light') return { id: 'walk', kind: 'walk', ms, title: 'Spaziergang', sub: 'Locker statt Training', duration: 20 };
     if (outcome === 'recovery') return { id: 'recovery', kind: 'recovery', ms, title: 'Regeneration', sub: 'Training entfällt heute', duration: 20 };
     if (outcome === 'suspend') return { id: 'recovery', kind: 'recovery', ms, title: 'Training ausgesetzt', sub: 'Beschwerden abklären lassen' };
-    return { id: 'training', kind: 'training', ms, title: 'Seil & Kraft', sub: `Stufe ${unit.stage}${unit.reduced ? ' · reduziert' : ''}`, duration: unit.minutes, unit };
+    return { id: 'training', kind: 'training', ms, title: unit.title, sub: `Stufe ${unit.stage}${unit.reduced ? ' · reduziert' : ''}`, duration: unit.minutes };
   }
 
   /** Alles, was Tag `date` beiträgt. Einzelne Punkte können auf den Vor- oder Folgetag fallen. */
@@ -50,7 +59,9 @@ export function createPlanner(state) {
       if (c.travelHome) add({ id: 'home:' + c.key, kind: 'home', ms: c.arrival, title: 'Ankunft zu Hause' });
     }
     if (slot) add(trainingItem(date, slot));
-    const meals = planMeals(date, { profile, sleep, nextSleep: next, commitments: today, trainingAt: slot });
+    if (shortFor(date)) add({ id: 'short', kind: 'short', ms: shortFor(date), title: 'Kurzprogramm', sub: 'Freiwillig', duration: 8 });
+    for (const p of prayers(date)) add({ id: p.id, kind: 'prayer', ms: p.ms, title: p.title, sub: 'Gebet' });
+    const meals = planMeals(date, { profile, sleep, nextSleep: next, commitments: today, trainingAt: slot, trainingLen: Math.max(45, slot ? unitFor(date).minutes + 10 : 0) });
     for (const m of meals) {
       const recipe = recipeById(mealChoice(state, date, m.kind).recipe);
       add({ id: m.kind, kind: 'meal', meal: m.kind, ms: m.ms, title: m.title, togo: m.togo, sub: [recipe?.name, m.togo && 'für unterwegs'].filter(Boolean).join(' · ') });
@@ -108,7 +119,7 @@ export function createPlanner(state) {
   const dayInfo = memo(date => {
     const events = eventsOn(date), work = commitments(date).filter(c => c.work), absence = events.find(isAbsence);
     const frozen = state.history[date];
-    const trained = !!state.logs[date];
+    const trained = !!state.logs[date] && !state.logs[date].short;
     const isTraining = trained || (frozen ? frozen.some(i => i.kind === 'training') : !!slotFor(date));
     const outcome = assess(state.checkins[date]);
     const blocked = ['light', 'recovery', 'suspend'].includes(outcome);
@@ -117,12 +128,12 @@ export function createPlanner(state) {
       date, work, absence, events, appointments: commitments(date).filter(c => !c.work),
       training: isTraining && (!blocked || trained), trained, outcome, afterNight,
       rest: afterNight || absence?.type === 'sick' || ['recovery', 'suspend'].includes(outcome),
-      unit: buildUnit(profile.stage, outcome === 'reduced' || profile.availableMin < 25)
+      get unit() { return unitFor(date); }, short: !!shortFor(date) || !!state.logs[date]?.short
     };
   });
 
   return {
-    state, tz, eventsOn, commitments, sleepFor, dayPlan, dayInfo,
+    state, tz, eventsOn, commitments, sleepFor, dayPlan, dayInfo, unitFor, shortUnit, prayers,
     conflicts: (from, to) => findConflicts(from, to, { profile, commitments, sleepFor }).concat(pinnedConflicts(from, to)),
     comebackDay: date => profile.comebackStart ? daysBetween(profile.comebackStart, date) + 1 : null,
     nextTraining(after) {
@@ -173,16 +184,16 @@ export function freezeHistory(state, today, limit = 120) {
 
 /** Kennzahlen: Pausen durch Dienst, Krankheit oder Erholung unterbrechen die Serie nicht. */
 export function progress(planner, today) {
-  const { state } = planner, days = Object.keys(state.logs).sort();
+  const { state } = planner, all = Object.keys(state.logs).sort(), days = all.filter(d => !state.logs[d].short);
   const week = startOfWeek(today);
   let streak = 0;
   for (let d = today, n = 0; n < 365 && (state.profile.trainingStart ? d >= state.profile.trainingStart : n < 60); d = addDays(d, -1), n++) {
-    if (state.logs[d]) streak++;
+    if (state.logs[d] && !state.logs[d].short) streak++;
     else if (d < today && planner.dayInfo(d).training && !state.checkins[d]) break;
   }
   const weeks = Array.from({ length: 6 }, (_, i) => {
     const from = addDays(week, (i - 5) * 7);
     return { from, count: days.filter(d => d >= from && d < addDays(from, 7)).length };
   });
-  return { total: days.length, minutes: days.reduce((s, d) => s + (state.logs[d].minutes ?? 0), 0), streak, weeks, thisWeek: weeks[5].count, goal: state.profile.trainingGoal };
+  return { total: days.length, minutes: all.reduce((s, d) => s + (state.logs[d].minutes ?? 0), 0), streak, weeks, thisWeek: weeks[5].count, goal: state.profile.trainingGoal };
 }

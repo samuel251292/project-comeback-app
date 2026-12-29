@@ -1,7 +1,7 @@
 // Erinnerungen werden immer aus dem aktuellen Tagesplan berechnet. Ändert sich der Plan, ändern sie sich mit.
 import { addDays, at, localParts, MIN } from '../core/time.js';
 
-const TYPE_OF = { wake: 'wake', sleep: 'sleep', work: 'work', appointment: 'work', ride: 'ride', training: 'training', walk: 'training', meal: 'meal', prep: 'prep' };
+const TYPE_OF = { wake: 'wake', sleep: 'sleep', work: 'work', appointment: 'work', ride: 'ride', training: 'training', walk: 'training', short: 'training', prayer: 'prayer', meal: 'meal', prep: 'prep' };
 
 export function remindersBetween(planner, from, to) {
   const { reminders, profile } = planner.state, out = [];
