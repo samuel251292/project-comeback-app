@@ -82,7 +82,7 @@ export function createPlanner(state) {
     const fast = fastFor(date);
     const meals = fast ? fastingMeals(fast, { tz, bed: next.bed, commitments: [...commitments(addDays(date, -1)), ...today], prayers: prayers(date), trainingEnd: slot && slot > fast.iftar ? slot + unitFor(date).minutes * MIN : null }) : planMeals(date, { profile, sleep, nextSleep: next, commitments: today, trainingAt: slot, trainingLen: Math.max(45, slot ? unitFor(date).minutes + 10 : 0) });
     for (const m of meals) {
-      const recipe = recipeById(mealChoice(state, date, m.kind).recipe);
+      const recipe = recipeById(mealChoice(state, date, m.kind, m.togo).recipe);
       add({ id: m.kind, kind: 'meal', meal: m.kind, ms: m.ms, title: m.title, togo: m.togo, sub: [m.note, recipe?.name, m.togo && 'für unterwegs'].filter(Boolean).join(' · ') });
     }
     if (profile.restStart && profile.restEnd) {

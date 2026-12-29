@@ -41,7 +41,7 @@ export function planMeals(date, { profile, sleep, nextSleep, commitments, traini
   return meals.filter(m => m.ms >= wake && (m.ms <= bed - 30 * MIN || m.togo));
 }
 
-const PLANT_BLOCK = { meat: ['vegetarian', 'vegan'] };
+const PLANT_BLOCK = { meat: ['vegetarian', 'vegan'], fish: ['vegetarian', 'vegan'], egg: ['vegan'] };
 /** Prüft ein Rezept gegen die Vorlieben: passt, passt mit Tausch oder passt nicht. */
 export function adaptRecipe(recipe, diet) {
   const notes = [];
@@ -64,7 +64,14 @@ export function defaultSmoothie(date, diet) {
   if (!fit.length) return null;
   return fit[(((epochDay(date) - epochDay('2027-01-05')) % fit.length) + fit.length) % fit.length].id;
 }
-export function mealChoice(state, date, kind) {
+/** Vorschlag für Mittag und Abend. Mittags schnelle Gerichte, im Dienst etwas zum Mitnehmen, abends der Rest. */
+export function defaultMeal(date, kind, togo, diet) {
+  const fits = f => RECIPES.filter(r => f(r) && adaptRecipe(r, diet).ok);
+  const pool = [togo ? fits(r => r.kind === 'togo') : [], fits(r => r.kind === 'meal' && (kind === 'lunch') === r.minutes <= 25), fits(r => r.kind === 'meal')].find(l => l.length);
+  return pool ? pool[(((epochDay(date) - epochDay('2027-01-05')) % pool.length) + pool.length) % pool.length].id : null;
+}
+export function mealChoice(state, date, kind, togo = false) {
   const own = state.meals[date]?.[kind];
-  return { recipe: own?.recipe ?? (kind === 'breakfast' ? defaultSmoothie(date, state.profile.diet) : null), portion: own?.portion ?? 1 };
+  if (own?.recipe === 'free') return { recipe: null, portion: 1 }; // Freie Wahl: auswärts oder ohne Rezept
+  return { recipe: own?.recipe ?? (kind === 'breakfast' ? defaultSmoothie(date, state.profile.diet) : kind === 'snack' ? null : defaultMeal(date, kind, togo, state.profile.diet)), portion: own?.portion ?? 1 };
 }

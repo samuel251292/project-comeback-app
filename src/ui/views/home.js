@@ -21,7 +21,7 @@ export function greeting(planner, now) {
 function heroAction(next, state, session) {
   if (session) return ['Training fortsetzen', 'page:gym'];
   if (!next) return ['Fortschritt ansehen', 'page:progress'];
-  const recipe = next.kind === 'meal' && mealChoice(state, next.date, next.meal).recipe;
+  const recipe = next.kind === 'meal' && mealChoice(state, next.date, next.meal, next.togo).recipe;
   if (recipe) return ['Rezept ansehen', `recipe:${recipe}|${next.meal}`];
   const label = { wake: 'Check-in starten', training: 'Training starten', short: 'Kurzprogramm ansehen', meal: 'Mahlzeit ansehen', prep: 'Dienst vorbereiten', ride: 'Dienst vorbereiten', recovery: 'Erholung ansehen', walk: 'Spaziergang ansehen' }[next.kind];
   return label ? [label, openTask(next)] : ['Tagesplan ansehen', 'agenda'];

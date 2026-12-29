@@ -21,6 +21,8 @@ import { createVoice, localVoices } from './training/voice.js';
 import { btn, esc, field, icon, normalizeTime } from './ui/components.js';
 import { answer, closeSheet, confirmDialog, focusBack, focusKey, initDialogs, openSheet, toast } from './ui/dialog.js';
 import { checkEvent, customForm, eventForm, eventSummary, locationForm, previewSheet, profileForm, readEvent, readProfile, taskSheet } from './ui/sheets.js';
+import { shoppingView } from './ui/views/shopping.js';
+import { currentShopping, newShopping, shoppingList } from './planning/shoppingPlanner.js';
 import { homeView } from './ui/views/home.js';
 import { countdown, mosqueNote } from './ui/views/timeline.js';
 import { calendarView, locationsView } from './ui/views/calendar.js';
@@ -38,7 +40,7 @@ let session = timer.validSession(store.readSession()) ? store.readSession() : nu
 let pending = null, draft = null, wakeLock = null, audio = null;
 const today = () => localParts(Date.now(), state.profile.timezone).date;
 const uid = () => (globalThis.crypto?.randomUUID?.() ?? 'id-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
-const ui = { page: 'home', date: today(), calMode: 'month', multi: null, recipe: null, recipeMeal: 'breakfast', portion: 1, check: null, pauseReason: '', short: false, reps: 0, pattern: 'all' };
+const ui = { page: 'home', date: today(), calMode: 'month', multi: null, recipe: null, recipeMeal: 'breakfast', portion: 1, fromShop: false, check: null, pauseReason: '', short: false, reps: 0, pattern: 'all' };
 
 // ---- Zustand ----
 function commit(next) {
@@ -75,7 +77,7 @@ const record = (item, o) => ({ status: null, pinned: !!item.pinned, time: item.t
 function markDone(item) { setTask(item.date, item.id, record(item, { status: 'done' })); }
 
 // ---- Zeichnen ----
-const PARENT = { library: 'gym', recipe: 'food', calendar: 'home', checkin: 'home', result: 'home', locations: 'calendar', reminders: 'profile', data: 'profile', progress: 'profile', mosque: 'profile' };
+const PARENT = { library: 'gym', recipe: 'food', shopping: 'food', calendar: 'home', checkin: 'home', result: 'home', locations: 'calendar', reminders: 'profile', data: 'profile', progress: 'profile', mosque: 'profile' };
 const TABS = [['home', 'home', 'Heute'], ['gym', 'dumbbell', 'Training'], ['food', 'apple', 'Ernährung'], ['profile', 'user', 'Profil']];
 let drawnPage = null;
 /** Hinweis während der Einheit, wenn ein Gebet bevorsteht. */
@@ -86,7 +88,7 @@ function prayerNote(now) {
 function currentView(ctx) {
   if (!state.onboarded) return ui.page === 'data' ? dataView(ctx) : welcomeView(ctx);
   if (session && (ui.page === 'gym' || ui.page === 'timer')) return timer.isFinished(session) ? finishView(ctx) : timerView(ctx);
-  return ({ home: homeView, calendar: calendarView, gym: trainingView, library: libraryView, food: foodView, recipe: recipeView, checkin: checkinView, result: checkinResult, profile: profileView, progress: progressView, reminders: remindersView, data: dataView, locations: locationsView, mosque: mosqueView }[ui.page] ?? homeView)(ctx);
+  return ({ home: homeView, calendar: calendarView, gym: trainingView, library: libraryView, food: foodView, recipe: recipeView, shopping: shoppingView, checkin: checkinView, result: checkinResult, profile: profileView, progress: progressView, reminders: remindersView, data: dataView, locations: locationsView, mosque: mosqueView }[ui.page] ?? homeView)(ctx);
 }
 function render() {
   const now = Date.now(), t = today(), active = !!session && ui.page === 'gym', running = active && !timer.isFinished(session);
@@ -98,7 +100,7 @@ function render() {
   const unread = state.reminders.inbox.some(i => !i.read);
   $('#nav').innerHTML = TABS.map(([p, ic, label]) => btn(`${icon(ic, 26)}<span class="tab">${label}</span>${p === 'profile' && unread ? '<i class="unread"></i><span class="sr">, neue Hinweise</span>' : ''}`, 'page:' + p, '', p === tab ? 'aria-current="page"' : '')).join('');
   $('#tools').innerHTML = btn(icon('calendar', 26), 'page:calendar', 'icon-btn', `aria-label="Kalender" ${inCalendar ? 'aria-current="page"' : ''}`);
-  const back = PARENT[ui.page] && !running && state.onboarded ? btn(`${icon('left', 18)}<span>Zurück</span>`, 'page:' + PARENT[ui.page], 'back') : ui.page === 'data' && !state.onboarded ? btn(`${icon('left', 18)}<span>Zurück</span>`, 'page:home', 'back') : '';
+  const back = PARENT[ui.page] && !running && state.onboarded ? btn(`${icon('left', 18)}<span>Zurück</span>`, 'page:' + (ui.page === 'recipe' && ui.fromShop ? 'shopping' : PARENT[ui.page]), 'back') : ui.page === 'data' && !state.onboarded ? btn(`${icon('left', 18)}<span>Zurück</span>`, 'page:home', 'back') : '';
   const resume = session && !active && ui.page !== 'home' ? btn(`${icon('play', 20)}<span>Offenes Training fortsetzen</span>`, 'page:gym', 'btn secondary wide') : '';
   const app = $('#app');
   app.innerHTML = back + resume + currentView(ctx);
@@ -151,6 +153,15 @@ function saveEvent(form) {
 function showError(form, text) {
   const p = form.querySelector('.form-error');
   p.textContent = text; p.hidden = false; p.scrollIntoView({ block: 'nearest' });
+}
+
+// ---- Einkauf ----
+/** Nach dem Abhaken bleibt der Fokus oben beim nächsten Produkt, statt der Zeile nach unten zu folgen. */
+function saveShopping(shopping) {
+  const rows = [...document.querySelectorAll('.shop-item')], at = rows.indexOf(document.activeElement);
+  patch({ shopping }); document.activeElement?.blur?.(); render();
+  const left = [...document.querySelectorAll('.shop-item')];
+  if (at >= 0) (left[Math.min(at, left.length - 1)] ?? $('#app')).focus({ preventScroll: true });
 }
 
 // ---- Training ----
@@ -299,15 +310,35 @@ const actions = {
   'task-done': key => { const i = findItem(key); if (i.kind === 'training' && !state.logs[i.date]) { closeSheet(); return go('gym', { date: i.date, short: false }); } markDone(i); closeSheet(); render(); toast('Erledigt.'); },
   'task-skip': key => { const i = findItem(key); setTask(i.date, i.id, record(i, { status: 'skipped' })); closeSheet(); render(); toast('Übersprungen. Das ist in Ordnung.'); },
   'task-reset': key => { const i = findItem(key); setTask(i.date, i.id, null); closeSheet(); render(); },
-  'meal-recipe': kind => { const { task } = draft, c = mealChoice(state, task.date, kind); closeSheet(); c.recipe ? go('recipe', { date: task.date, recipe: c.recipe, recipeMeal: kind, portion: c.portion }) : go('food', { date: task.date }); },
+  'meal-recipe': kind => { const { task } = draft, c = mealChoice(state, task.date, kind, task.togo); closeSheet(); c.recipe ? go('recipe', { fromShop: false, date: task.date, recipe: c.recipe, recipeMeal: kind, portion: c.portion }) : go('food', { date: task.date }); },
   recipe: arg => {
-    const [id, kind] = arg.split('|'), meals = dayMeals(planner, ui.date).map(m => m.meal), wish = { smoothie: ['breakfast', 'snack'], meal: ['lunch', 'dinner'], togo: ['lunch', 'snack', 'breakfast'] }[recipeById(id).kind];
-    const planned = meals.find(m => mealChoice(state, ui.date, m).recipe === id), meal = kind ?? planned ?? wish.find(m => meals.includes(m)) ?? meals[0] ?? 'breakfast', c = mealChoice(state, ui.date, meal);
-    go('recipe', { recipe: id, recipeMeal: meal, portion: c.recipe === id ? c.portion : 1 });
+    const [id, kind] = arg.split('|'), togo = m => dayMeals(planner, ui.date).find(x => x.meal === m)?.togo, meals = dayMeals(planner, ui.date).map(m => m.meal), wish = { smoothie: ['breakfast', 'snack'], meal: ['lunch', 'dinner'], togo: ['lunch', 'snack', 'breakfast'] }[recipeById(id).kind];
+    const planned = meals.find(m => mealChoice(state, ui.date, m, togo(m)).recipe === id), meal = kind ?? planned ?? wish.find(m => meals.includes(m)) ?? meals[0] ?? 'breakfast', c = mealChoice(state, ui.date, meal, togo(meal));
+    go('recipe', { fromShop: false, recipe: id, recipeMeal: meal, portion: c.recipe === id ? c.portion : 1 });
   },
   'recipe-meal': m => { ui.recipeMeal = m; render(); },
   portion: n => { ui.portion = Math.max(1, Math.min(8, ui.portion + +n)); render(); },
-  'recipe-plan': () => { patch({ meals: { ...state.meals, [ui.date]: { ...state.meals[ui.date], [ui.recipeMeal]: { recipe: ui.recipe, portion: ui.portion } } } }); go('food'); toast('Rezept eingeplant.'); },
+  'recipe-plan': () => { patch({ meals: { ...state.meals, [ui.date]: { ...state.meals[ui.date], [ui.recipeMeal]: { recipe: ui.recipe, portion: ui.portion } } } }); go(ui.fromShop ? 'shopping' : 'food'); toast('Rezept eingeplant. Die Einkaufsliste passt sich an.'); },
+  'recipe-free': () => { patch({ meals: { ...state.meals, [ui.date]: { ...state.meals[ui.date], [ui.recipeMeal]: { recipe: 'free', portion: 1 } } } }); go(ui.fromShop ? 'shopping' : 'food'); toast('Freie Wahl. Die Zutaten sind von der Liste gestrichen.'); },
+  'shop-toggle': key => {
+    const s = currentShopping(planner, Date.now()), i = shoppingList(planner, s).items.find(x => x.key === key), bought = { ...s.bought };
+    if (!i) return;
+    if (i.left > 0) bought[key] = i.need; else delete bought[key];
+    saveShopping({ ...s, bought });
+  },
+  'shop-extra': id => { const s = currentShopping(planner, Date.now()); saveShopping({ ...s, extra: s.extra.map(x => x.id === id ? { ...x, done: !x.done } : x) }); },
+  'shop-remove': id => { const s = currentShopping(planner, Date.now()); saveShopping({ ...s, extra: s.extra.filter(x => x.id !== id) }); },
+  'shop-shift': n => {
+    const s = currentShopping(planner, Date.now()), from = addDays(s.from, +n);
+    if (from < today() || from > addDays(today(), 28)) return toast(+n < 0 ? 'Die Liste kann frühestens heute beginnen.' : 'Weiter im Voraus geht es nicht.');
+    patch({ shopping: { ...s, from } }); render();
+  },
+  'shop-new': async () => {
+    const s = currentShopping(planner, Date.now());
+    if ((Object.keys(s.bought).length || s.extra.some(x => x.done)) && !await confirmDialog({ title: 'Neue Liste beginnen?', text: 'Alle Häkchen werden gelöscht. Deine offenen eigenen Produkte bleiben.', yes: 'Neue Liste' })) return;
+    patch({ shopping: newShopping(planner, Date.now(), s.extra) }); go('shopping'); toast('Neue Liste erstellt.');
+  },
+  'shop-meal': arg => { const [d, meal] = arg.split('|'), m = dayMeals(planner, d).find(x => x.meal === meal), c = mealChoice(state, d, meal, m?.togo); c.recipe ? go('recipe', { fromShop: true, date: d, recipe: c.recipe, recipeMeal: meal, portion: c.portion }) : go('food', { date: d }); },
   water: n => { patch({ water: { ...state.water, [ui.date]: Math.max(0, Math.min(99, (state.water[ui.date] ?? 0) + +n)) } }); render(); },
   checkin: d => {
     closeSheet();
@@ -363,6 +394,12 @@ function startForm(p) {
 }
 
 const submits = {
+  'shop-add': form => {
+    const name = new FormData(form).get('name').trim(), s = currentShopping(planner, Date.now());
+    if (!name) return showError(form, 'Bitte einen Namen eintragen.');
+    if (s.extra.length >= 100) return showError(form, 'Mehr als 100 eigene Produkte sind nicht möglich.');
+    patch({ shopping: { ...s, extra: [...s.extra, { id: uid(), name: name.slice(0, 60), done: false }] } }); render(); $('#shop-name').focus({ preventScroll: true });
+  },
   'mosque-search': async form => {
     const q = new FormData(form).get('q').trim(), same = v => v.toLocaleLowerCase('de');
     if (!q) return showError(form, 'Bitte einen Ort oder Namen eintragen.');

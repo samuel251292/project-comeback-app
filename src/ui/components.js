@@ -25,6 +25,7 @@ const PATHS = {
   swap: 'M7 4 3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7', book: 'M4 4h6a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H4ZM20 4h-6a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h6Z',
   prayer: 'M3 21h18M5 21v-8a7 7 0 0 1 14 0v8M12 6V3M10 21v-4a2 2 0 0 1 4 0v4',
   voice: 'M4 9v6h4l5 4V5L8 9ZM16.5 8.5a5 5 0 0 1 0 7M19 6a9 9 0 0 1 0 12', mute: 'M4 9v6h4l5 4V5L8 9ZM17 9.500l5 5M22 9.500l-5 5',
+  cart: 'M3 4h2l2.500 11h10.500l2-8H6M9 20h.01M17 20h.01',
   undo: 'M3 7v6h6M3.500 13A9 9 0 1 0 6 6.300L3 9', chart: 'M4 20V10M10 20V4M16 20v-8M22 20H2', target: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20ZM12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10ZM12 12h.01', skip: 'M5 4l10 8-10 8ZM19 5v14'
 };
 export const icon = (name, size = 24) => `<svg class="i" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${PATHS[name] ?? PATHS.info}"/></svg>`;

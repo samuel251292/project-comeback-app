@@ -94,11 +94,16 @@ const cleanLog = l => isObj(l) ? {
   ex: Object.fromEntries(Object.entries(isObj(l.ex) ? l.ex : {}).filter(([k, v]) => exerciseById(k) && Array.isArray(v)).map(([k, v]) => [k, v.filter(n => num(n, 0, 999) !== null).slice(0, 12)]))
 } : null;
 const cleanMeals = v => isObj(v) ? Object.fromEntries(['breakfast', 'snack', 'lunch', 'dinner'].filter(k => isObj(v[k])).map(k => [k, {
-  recipe: recipeById(v[k].recipe) ? v[k].recipe : null, portion: num(v[k].portion, 1, 8, 1)
+  recipe: v[k].recipe === 'free' || recipeById(v[k].recipe) ? v[k].recipe : null, portion: num(v[k].portion, 1, 8, 1)
 }])) : null;
 const cleanHistory = v => Array.isArray(v) ? v.filter(i => isObj(i) && isTime(i.time) && safeTaskId(i.id ?? '')).map(i => ({
   id: i.id, kind: text(i.kind, 20), meal: text(i.meal, 20) || undefined, title: text(i.title, 120), sub: text(i.sub, 160), duration: num(i.duration, 0, 3000) ?? undefined, togo: !!i.togo, time: i.time
 })) : null;
+const cleanShopping = s => isObj(s) && isDate(s.from) ? {
+  from: s.from, since: num(s.since, 0, 1e14, 0),
+  bought: Object.fromEntries(Object.entries(isObj(s.bought) ? s.bought : {}).filter(([k, v]) => k.length <= 80 && num(v, 0, 1e6) !== null).slice(0, 200)),
+  extra: list(s.extra).filter(x => isObj(x) && safeId(x.id) && text(x.name).trim()).slice(0, 100).map(x => ({ id: x.id, name: text(x.name, 60), done: !!x.done }))
+} : null;
 const cleanCustom = c => isObj(c) && safeId(c.id) && isTime(c.time) && text(c.title).trim() ? {
   id: c.id, title: text(c.title, 80), time: c.time, date: isDate(c.date) ? c.date : '', lead: num(c.lead, 0, 240, 0), on: c.on !== false
 } : null;
@@ -114,7 +119,7 @@ export function validateState(raw) {
   const unique = arr => [...new Map(arr.map(x => [x.id, x])).values()];
   const base = emptyState(), rem = isObj(raw.reminders) ? raw.reminders : {};
   const state = {
-    ...base, profile: cleanProfile(raw.profile), onboarded: !!raw.onboarded, sample: !!raw.sample, mosque: cleanMosque(raw.mosque),
+    ...base, profile: cleanProfile(raw.profile), onboarded: !!raw.onboarded, sample: !!raw.sample, mosque: cleanMosque(raw.mosque), shopping: cleanShopping(raw.shopping),
     events: unique(many(raw.events, cleanEvent)), locations: unique(many(raw.locations, cleanLocation)),
     checkins: byDate(raw.checkins, cleanCheck, drop), tasks: byDate(raw.tasks, cleanTasks, drop), logs: byDate(raw.logs, cleanLog, drop),
     meals: byDate(raw.meals, cleanMeals, drop), water: byDate(raw.water, v => num(v, 0, 99), drop), history: byDate(raw.history, cleanHistory, drop),
