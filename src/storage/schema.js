@@ -120,6 +120,7 @@ export function validateState(raw) {
   const base = emptyState(), rem = isObj(raw.reminders) ? raw.reminders : {};
   const state = {
     ...base, profile: cleanProfile(raw.profile), onboarded: !!raw.onboarded, sample: !!raw.sample, mosque: cleanMosque(raw.mosque), shopping: cleanShopping(raw.shopping),
+    alarm: { on: raw.alarm?.on === true, snooze: num(raw.alarm?.snooze, 5, 30, 10) },
     events: unique(many(raw.events, cleanEvent)), locations: unique(many(raw.locations, cleanLocation)),
     checkins: byDate(raw.checkins, cleanCheck, drop), tasks: byDate(raw.tasks, cleanTasks, drop), logs: byDate(raw.logs, cleanLog, drop),
     meals: byDate(raw.meals, cleanMeals, drop), water: byDate(raw.water, v => num(v, 0, 99), drop), history: byDate(raw.history, cleanHistory, drop),

@@ -8,6 +8,7 @@ import { FOCUS } from '../../planning/programPlanner.js';
 import { CITIES, PRAYERS, PRAYER_METHODS } from '../../planning/prayerPlanner.js';
 import { mosqueSearchReady } from '../../integrations/masjidbox.js';
 import { localVoices } from '../../training/voice.js';
+import { alarmStatus, isNative } from '../../native/bridge.js';
 import { credit } from './training.js';
 import { progress } from '../../planning/scheduleEngine.js';
 import { remindersBetween, reminderText } from '../../reminders/reminders.js';
@@ -71,7 +72,8 @@ export function profileView({ planner, today }) {
     ${state.sample ? notice(`Du siehst das Beispielprofil. ${btn('Eigenes Profil anlegen', 'start-own', 'link')}`) : ''}
     <div class="kpis"><div><b>${s.total}</b><small>Einheiten</small></div><div><b>${s.minutes}</b><small>Minuten</small></div><div><b>${s.streak}</b><small>in Serie</small></div></div>
     ${row({ ic: 'chart', label: 'Fortschritt', sub: `${s.thisWeek} von ${s.goal} diese Woche`, action: 'page:progress' })}
-    ${row({ ic: 'bell', label: 'Erinnerungen', sub: state.reminders.inbox.some(i => !i.read) ? '<span class="warn-text">Neue Hinweise</span>' : state.reminders.enabled ? 'Aktiv, solange die App geöffnet ist' : 'Ausgeschaltet', action: 'page:reminders' })}
+    ${row({ ic: 'bell', label: 'Erinnerungen', sub: state.reminders.inbox.some(i => !i.read) ? '<span class="warn-text">Neue Hinweise</span>' : state.reminders.enabled ? isNative ? 'Aktiv' : 'Aktiv, solange die App geöffnet ist' : 'Ausgeschaltet', action: 'page:reminders' })}
+    ${row({ ic: 'clock', label: 'Wecker', sub: !isNative ? 'Nur in der Android-App' : state.alarm.on ? esc(alarmStatus().sound) || 'Mitgelieferter Ton' : 'Ausgeschaltet', action: 'page:alarm' })}
     ${row({ ic: 'shield', label: 'Daten und Datenschutz', sub: 'Export, Import, Sicherung, Löschen', action: 'page:data' })}</div></section>
     <section class="glass pane"><h2 class="h2">Einstellungen</h2>
     ${row({ ic: 'user', label: 'Persönliche Daten', sub: [p.heightCm && p.heightCm + ' cm', p.weightKg && p.weightKg.toLocaleString('de-AT') + ' kg'].filter(Boolean).join(' · ') || 'Freiwillig', action: 'edit:personal' })}
@@ -85,7 +87,7 @@ export function profileView({ planner, today }) {
     ${row({ ic: 'prayer', label: 'Gebetszeiten', sub: !p.prayer.on ? 'Ausgeschaltet' : state.mosque ? 'Zeiten deiner Moschee' : 'Berechnet für ' + CITIES[p.prayer.city][0], action: 'edit:prayer' })}
     ${row({ ic: 'moon', label: 'Ramadan', sub: p.ramadan.on && p.ramadan.end >= today ? `${fmtNumeric(p.ramadan.start)} bis ${fmtNumeric(p.ramadan.end)}` : 'Ausgeschaltet', action: 'edit:ramadan' })}
     ${row({ ic: 'place', label: 'Deine Moschee', sub: state.mosque ? esc(state.mosque.name) : mosqueSearchReady() ? 'Moschee suchen und auswählen' : 'In Vorbereitung', action: 'page:mosque' })}
-    <p class="muted">PROJECT COMEBACK 0.9 · Lokale Version</p>${credit}</section></div>`;
+    <p class="muted">PROJECT COMEBACK 0.10 · ${isNative ? 'Android-App' : 'Lokale Version'}</p>${credit}</section></div>`;
 }
 export function progressView({ planner, today }) {
   const s = progress(planner, today), max = Math.max(s.goal, ...s.weeks.map(w => w.count), 1), { logs } = planner.state;
@@ -98,9 +100,9 @@ export function progressView({ planner, today }) {
 export function remindersView({ planner, now, notifier, today }) {
   const r = planner.state.reminders, perm = notifier.permission(), soon = remindersBetween(planner, now, now + 24 * 3600000).slice(0, 6);
   return `<div class="two-pane"><section class="glass pane">${title('', 'Erinnerungen')}
-    ${notice('<b>Kein Wecker.</b> Eine Web-App kann dein Handy nicht verlässlich wecken. Erinnerungen erscheinen nur, solange die App geöffnet ist. Stell zum Aufstehen und für den Dienst immer einen echten Wecker.', 'warn')}
+    ${isNative ? '<p>Dein Handy meldet sich auch, wenn die App geschlossen ist.</p>' + row({ ic: 'clock', label: 'Wecker', sub: planner.state.alarm.on ? 'Eingeschaltet' : 'Ausgeschaltet', action: 'page:alarm' }) : notice('<b>Kein Wecker.</b> Eine Web-App kann dein Handy nicht verlässlich wecken. Erinnerungen erscheinen nur, solange die App geöffnet ist. Stell zum Aufstehen und für den Dienst immer einen echten Wecker.', 'warn')}
     <label class="switch"><span>Erinnerungen aktiv</span><input type="checkbox" data-change="rem-all" ${r.enabled ? 'checked' : ''}><i aria-hidden="true"></i></label>
-    ${perm === 'default' ? `<p>Auf Wunsch zeigt auch das System eine Benachrichtigung, während die App im Hintergrund offen ist.</p>${secondary('Benachrichtigungen erlauben', 'notify-allow', 'bell')}` : `<p class="muted">${{ granted: 'System-Benachrichtigungen sind erlaubt.', denied: 'System-Benachrichtigungen sind im Browser gesperrt. Hinweise in der App funktionieren trotzdem.', unsupported: 'Dieser Browser bietet hier keine System-Benachrichtigungen. Hinweise in der App funktionieren trotzdem.' }[perm]}</p>`}
+    ${isNative ? perm === 'granted' ? '' : notice('Benachrichtigungen sind gesperrt. Erinnerungen erscheinen nur in der App.', 'warn') + secondary('Benachrichtigungen erlauben', 'notify-allow', 'bell') : perm === 'default' ? `<p>Auf Wunsch zeigt auch das System eine Benachrichtigung, während die App im Hintergrund offen ist.</p>${secondary('Benachrichtigungen erlauben', 'notify-allow', 'bell')}` : `<p class="muted">${{ granted: 'System-Benachrichtigungen sind erlaubt.', denied: 'System-Benachrichtigungen sind im Browser gesperrt. Hinweise in der App funktionieren trotzdem.', unsupported: 'Dieser Browser bietet hier keine System-Benachrichtigungen. Hinweise in der App funktionieren trotzdem.' }[perm]}</p>`}
     <h2 class="h3">Automatisch aus dem Tagesplan</h2>
     ${Object.entries(REMINDER_TYPES).map(([k, d]) => `<div class="rem"><label class="switch"><span>${d.label}</span><input type="checkbox" data-change="rem-on:${k}" ${r.types[k].on ? 'checked' : ''} ${r.enabled ? '' : 'disabled'}><i aria-hidden="true"></i></label>
       <label class="lead"><span class="sr">Vorlauf ${d.label}</span><select data-change="rem-lead:${k}" ${r.enabled && r.types[k].on ? '' : 'disabled'}>${[...new Set([0, 5, 10, 15, 30, 45, 60, 90, 120, r.types[k].lead])].sort((a, b) => a - b).map(m => `<option value="${m}" ${m === r.types[k].lead ? 'selected' : ''}>${m ? m + ' min vor' : 'pünktlich'}</option>`).join('')}</select></label></div>`).join('')}
@@ -116,7 +118,7 @@ const embedded = (() => { try { return globalThis.self !== globalThis.top; } cat
 export function dataView({ store, planner }) {
   const b = store.backupInfo(), s = planner.state;
   return `<div class="two-pane"><section class="glass pane">${title('', 'Daten und Datenschutz')}
-    <p>Alles bleibt in diesem Browser. Die App überträgt keine Profil-, Dienst- oder Gesundheitsdaten, auch nicht an Arbeitgeber.${mosqueSearchReady() ? ' Einzige Verbindung nach außen: Bei der Moscheesuche fragt sie Masjidbox nach dem Ort oder Namen und lädt danach die Zeiten deiner Moschee.' : ' Es gibt keine Verbindung nach außen.'} Löschst du die Browserdaten, ist dein Stand weg. Sichere ihn deshalb ab und zu.</p>
+    <p>Alles bleibt ${isNative ? 'auf diesem Handy' : 'in diesem Browser'}. Die App überträgt keine Profil-, Dienst- oder Gesundheitsdaten, auch nicht an Arbeitgeber.${mosqueSearchReady() ? ' Einzige Verbindung nach außen: Bei der Moscheesuche fragt sie Masjidbox nach dem Ort oder Namen und lädt danach die Zeiten deiner Moschee.' : ' Es gibt keine Verbindung nach außen.'} Löschst du ${isNative ? 'die App' : 'die Browserdaten'}, ist dein Stand weg. Sichere ihn deshalb ab und zu.</p>
     ${store.persistent ? '' : notice('Dieser Browser erlaubt hier kein dauerhaftes Speichern. Exportiere deine Daten, bevor du die Seite schließt.', 'warn')}
     ${embedded ? primary('Daten als Text kopieren', 'export-copy', 'copy') + '<p class="muted">Füge den Text in eine Notiz ein. Datei-Downloads sind in dieser Ansicht gesperrt.</p>' : primary('Daten exportieren', 'export', 'download') + secondary('Als Text kopieren', 'export-copy', 'copy')}
     <label class="btn secondary file">${icon('upload', 20)}<span>Sicherung importieren</span><input type="file" accept="application/json,.json" data-change="import"></label>${secondary('Gesicherten Text einfügen', 'import-text', 'upload')}

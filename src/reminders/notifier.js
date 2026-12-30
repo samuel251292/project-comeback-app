@@ -1,6 +1,8 @@
-// Ausgabe von Erinnerungen. Eine spätere native App ersetzt nur diesen Adapter:
+import { alarmStatus, isNative, openPhoneSettings } from '../native/bridge.js';
+
+// Ausgabe von Erinnerungen. Die Android-App ersetzt nur diesen Adapter:
 // { kind, canWakeDevice, permission(), request(), notify(titel, id), schedule(liste) }
-export function webNotifier() {
+function webNotifier() {
   const supported = typeof Notification !== 'undefined';
   return {
     kind: 'web',
@@ -20,3 +22,12 @@ export function webNotifier() {
     schedule() { return false; } // reserviert für die native Alarm-Anbindung
   };
 }
+/** Android stellt die Erinnerungen selbst zu, auch bei geschlossener App. */
+const androidNotifier = () => ({
+  kind: 'android', canWakeDevice: true,
+  permission: () => alarmStatus().notifications ? 'granted' : 'denied',
+  async request() { openPhoneSettings('notifications'); return 'default'; },
+  async notify() { return true; }, // die geplante Meldung kommt bereits vom Handy
+  schedule(items) { globalThis.ComebackNative.setReminders(JSON.stringify(items)); return true; }
+});
+export const createNotifier = () => isNative ? androidNotifier() : webNotifier();

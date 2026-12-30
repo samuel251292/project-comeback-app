@@ -14,7 +14,10 @@ import { CITIES, FROM_MOSQUE, prayersFor } from './planning/prayerPlanner.js';
 import { mosqueSheet, mosqueView } from './ui/views/mosque.js';
 import { cleanProfile, cleanEvent, cleanLocation } from './storage/schema.js';
 import { remindersBetween, reminderText } from './reminders/reminders.js';
-import { webNotifier } from './reminders/notifier.js';
+import { createNotifier } from './reminders/notifier.js';
+import { clearAlarmSound, isNative, keepNativeScreenOn, onNative, openPhoneSettings, pickAlarmSound, saveNativeFile, setNativeAlarms, tryAlarm } from './native/bridge.js';
+import { wakeAlarms } from './planning/alarmPlanner.js';
+import { alarmView } from './ui/views/alarm.js';
 import * as timer from './training/session.js';
 import { createCoach } from './training/coach.js';
 import { createVoice, localVoices } from './training/voice.js';
@@ -33,7 +36,7 @@ import { CHECK_STEPS, checkinResult, checkinView } from './ui/views/checkin.js';
 import { PROFILE_FORMS, dataView, profileView, progressView, remindersView, welcomeView } from './ui/views/profile.js';
 
 const $ = q => document.querySelector(q);
-const store = createStore(browserAdapter()), notifier = webNotifier();
+const store = createStore(browserAdapter()), notifier = createNotifier();
 const loaded = store.load();
 let state = loaded.state, planner, lastToday;
 let session = timer.validSession(store.readSession()) ? store.readSession() : null;
@@ -47,6 +50,16 @@ function commit(next) {
   state = next;
   planner = createPlanner(state);
   if (!store.save(state)) toast('Speichern nicht möglich. Bitte exportiere deine Daten.', { action: 'page:data', label: 'Öffnen' });
+  if (isNative) { clearTimeout(phoneTimer); phoneTimer = setTimeout(updatePhone, 400); }
+}
+/** Gibt der Android-App die kommenden Weckzeiten und Erinnerungen. Sie klingeln dann auch bei geschlossener App. */
+let phoneTimer = 0;
+function updatePhone() {
+  clearTimeout(phoneTimer);
+  if (!isNative) return;
+  const now = Date.now(), { alarm } = state;
+  setNativeAlarms(alarm.on ? wakeAlarms(planner, now) : [], alarm.snooze);
+  notifier.schedule(!state.onboarded ? [] : remindersBetween(planner, now, now + 7 * 24 * 60 * MIN).filter(r => !(alarm.on && r.id.endsWith('|wake'))).slice(0, 300).map(r => ({ ms: r.ms, title: reminderText(r), id: r.id })));
 }
 const patch = o => commit({ ...state, ...o });
 const freeze = () => { const f = freezeHistory(state, today()); if (f !== state) commit(f); };
@@ -77,7 +90,7 @@ const record = (item, o) => ({ status: null, pinned: !!item.pinned, time: item.t
 function markDone(item) { setTask(item.date, item.id, record(item, { status: 'done' })); }
 
 // ---- Zeichnen ----
-const PARENT = { library: 'gym', recipe: 'food', shopping: 'food', calendar: 'home', checkin: 'home', result: 'home', locations: 'calendar', reminders: 'profile', data: 'profile', progress: 'profile', mosque: 'profile' };
+const PARENT = { library: 'gym', recipe: 'food', shopping: 'food', calendar: 'home', checkin: 'home', result: 'home', locations: 'calendar', reminders: 'profile', alarm: 'profile', data: 'profile', progress: 'profile', mosque: 'profile' };
 const TABS = [['home', 'home', 'Heute'], ['gym', 'dumbbell', 'Training'], ['food', 'apple', 'Ernährung'], ['profile', 'user', 'Profil']];
 let drawnPage = null;
 /** Hinweis während der Einheit, wenn ein Gebet bevorsteht. */
@@ -88,7 +101,7 @@ function prayerNote(now) {
 function currentView(ctx) {
   if (!state.onboarded) return ui.page === 'data' ? dataView(ctx) : welcomeView(ctx);
   if (session && (ui.page === 'gym' || ui.page === 'timer')) return timer.isFinished(session) ? finishView(ctx) : timerView(ctx);
-  return ({ home: homeView, calendar: calendarView, gym: trainingView, library: libraryView, food: foodView, recipe: recipeView, shopping: shoppingView, checkin: checkinView, result: checkinResult, profile: profileView, progress: progressView, reminders: remindersView, data: dataView, locations: locationsView, mosque: mosqueView }[ui.page] ?? homeView)(ctx);
+  return ({ home: homeView, calendar: calendarView, gym: trainingView, library: libraryView, food: foodView, recipe: recipeView, shopping: shoppingView, checkin: checkinView, result: checkinResult, profile: profileView, progress: progressView, reminders: remindersView, alarm: alarmView, data: dataView, locations: locationsView, mosque: mosqueView }[ui.page] ?? homeView)(ctx);
 }
 function render() {
   const now = Date.now(), t = today(), active = !!session && ui.page === 'gym', running = active && !timer.isFinished(session);
@@ -173,6 +186,7 @@ function beep(high) {
   o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + 0.36);
 }
 async function keepAwake(on) {
+  if (isNative) return keepNativeScreenOn(!!on);
   try { if (on) wakeLock ??= await navigator.wakeLock?.request('screen'); else { await wakeLock?.release(); wakeLock = null; } wakeLock?.addEventListener('release', () => { wakeLock = null; }); } catch { wakeLock = null; }
 }
 const voice = createVoice(() => voiceTry ?? state.profile.coach), coach = createCoach(voice);
@@ -208,7 +222,7 @@ function checkReminders() {
   if (now <= from) return;
   const known = new Set(state.reminders.inbox.map(i => i.id)), due = remindersBetween(planner, from, now).filter(r => !known.has(r.id));
   if (!due.length && now - from < 5 * MIN) return;
-  const inbox = [...due.reverse().map(r => ({ id: r.id, title: r.title, ms: r.ms, missed: now - r.ms > 5 * MIN, read: false })), ...state.reminders.inbox].slice(0, 30);
+  const inbox = [...due.reverse().map(r => ({ id: r.id, title: r.title, ms: r.ms, missed: !notifier.canWakeDevice && now - r.ms > 5 * MIN, read: false })), ...state.reminders.inbox].slice(0, 30);
   patch({ reminders: { ...state.reminders, inbox, lastCheck: now } });
   for (const r of due.filter(x => now - x.ms <= 5 * MIN)) { toast(esc(reminderText(r)), { alert: true, action: 'select:' + r.date, label: 'Ansehen' }); notifier.notify(reminderText(r), r.id); beep(true); }
   if (due.length && !$('#sheet').open && ui.page !== 'checkin') render();
@@ -320,6 +334,7 @@ const actions = {
   portion: n => { ui.portion = Math.max(1, Math.min(8, ui.portion + +n)); render(); },
   'recipe-plan': () => { patch({ meals: { ...state.meals, [ui.date]: { ...state.meals[ui.date], [ui.recipeMeal]: { recipe: ui.recipe, portion: ui.portion } } } }); go(ui.fromShop ? 'shopping' : 'food'); toast('Rezept eingeplant. Die Einkaufsliste passt sich an.'); },
   'recipe-free': () => { patch({ meals: { ...state.meals, [ui.date]: { ...state.meals[ui.date], [ui.recipeMeal]: { recipe: 'free', portion: 1 } } } }); go(ui.fromShop ? 'shopping' : 'food'); toast('Freie Wahl. Die Zutaten sind von der Liste gestrichen.'); },
+  fold: key => { ui.unfolded = { ...ui.unfolded, [key]: !ui.unfolded?.[key] }; render(); if (!ui.unfolded[key]) $(`[data-a="fold:${key}"]`)?.scrollIntoView({ block: 'center' }); },
   'shop-toggle': key => {
     const s = currentShopping(planner, Date.now()), i = shoppingList(planner, s).items.find(x => x.key === key), bought = { ...s.bought };
     if (!i) return;
@@ -366,8 +381,12 @@ const actions = {
   'ramadan-later': d => { patch({ profile: { ...state.profile, ramadan: { ...state.profile.ramadan, hint: d } } }); render(); toast('Du findest Ramadan jederzeit im Profil.'); },
   custom: id => { const c = state.reminders.custom.find(x => x.id === id) ?? { id: uid(), title: '', time: '', date: '', lead: 0, on: true }; draft = { custom: c }; openSheet(customForm(c, id === 'new')); },
   'custom-delete': () => { patch({ reminders: { ...state.reminders, custom: state.reminders.custom.filter(x => x.id !== draft.custom.id) } }); closeSheet(); render(); toast('Erinnerung gelöscht.'); },
+  'alarm-sound': () => pickAlarmSound(),
+  'alarm-sound-clear': () => clearAlarmSound(),
+  'alarm-try': () => { tryAlarm(); toast('Probewecker klingelt in 10 Sekunden. Sperr jetzt das Handy.'); },
+  'alarm-settings': kind => openPhoneSettings(kind),
   'notify-allow': async () => { await notifier.request(); render(); },
-  export: () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([store.exportText(state)], { type: 'application/json' })); a.download = `project-comeback-${today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast('Export erstellt. Falls kein Download startet, nutze „Als Text kopieren“.'); },
+  export: () => { if (isNative) return saveNativeFile(`project-comeback-${today()}.json`, store.exportText(state)); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([store.exportText(state)], { type: 'application/json' })); a.download = `project-comeback-${today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast('Export erstellt. Falls kein Download startet, nutze „Als Text kopieren“.'); },
   'export-copy': async () => { try { await navigator.clipboard.writeText(store.exportText(state)); toast('Daten kopiert.'); } catch { openSheet({ title: 'Daten als Text', body: `<p>Text markieren und kopieren.</p><textarea rows="12" readonly aria-label="Exportdaten">${esc(store.exportText(state))}</textarea>` }); } },
   'import-text': () => openSheet({ title: 'Gesicherten Text einfügen', submit: 'import-text', body: '<div class="field"><label for="imp">Kopierte Exportdaten</label><textarea id="imp" name="text" rows="8"></textarea></div><p class="form-error" role="alert" hidden></p>', footer: '<button class="btn primary"><span>Importieren</span></button>' }),
   restore: async () => { try { await replaceState({ ...store.restoreBackup(), onboarded: true }, 'Sicherung geladen.'); } catch (e) { toast('Diese Sicherung ist nicht lesbar: ' + esc(e.message)); } },
@@ -476,6 +495,8 @@ const changes = {
   'check-m': el => { const v = ui.check.values; v.sleepMin = Math.floor(v.sleepMin / 60) * 60 + +el.value; render(); },
   'rem-all': el => { patch({ reminders: { ...state.reminders, enabled: el.checked } }); render(); },
   'rem-on': (el, k) => { setRule(k, { on: el.checked }); }, 'rem-lead': (el, k) => { setRule(k, { lead: +el.value }); },
+  'alarm-on': el => { patch({ alarm: { ...state.alarm, on: el.checked } }); updatePhone(); if (el.checked && !(notifier.permission() === 'granted')) notifier.request(); render(); },
+  'alarm-snooze': el => { patch({ alarm: { ...state.alarm, snooze: +el.value } }); },
   import: importFile
 };
 const setRule = (k, o) => { const r = state.reminders; patch({ reminders: { ...r, types: { ...r.types, [k]: { ...r.types[k], ...o } } } }); render(); };
@@ -529,6 +550,7 @@ document.addEventListener('keydown', e => {
   [...document.querySelectorAll('[data-grid] [data-a]')].find(b => b.dataset.a === key)?.focus();
 });
 document.addEventListener('visibilitychange', () => {
+  if (document.hidden && isNative) updatePhone();
   if (document.hidden) { if (session && !session.paused && !timer.isFinished(session)) { setSession(timer.pause(timer.catchUp(session, Date.now()), Date.now())); ui.pauseReason = 'Pausiert, weil du die App verlassen hast.'; } return; }
   minute(true);
 });
@@ -555,4 +577,17 @@ if (loaded.status === 'migrated') toast('Deine Daten aus Version 0.2 wurden übe
 if (loaded.status === 'recovered') toast('Der gespeicherte Stand war nicht lesbar. Eine Kopie wurde gesichert.', { action: 'page:data', label: 'Ansehen' });
 setInterval(tick, 200);
 setInterval(() => minute(false), 20000);
-if ('serviceWorker' in navigator && $('link[rel=manifest]') && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+// Zurück-Taste am Android-Handy: Fenster schließen, eine Ebene zurück, sonst verlässt sie die App.
+if (isNative) globalThis.comebackBack = () => {
+  const open = [$('#ask'), $('#sheet')].find(d => d.open);
+  if (open) { open.close(''); return true; }
+  if (!state.onboarded ? ui.page !== 'data' : ui.page === 'home' || session && ui.page === 'gym') return false;
+  go(!state.onboarded ? 'home' : ui.page === 'recipe' && ui.fromShop ? 'shopping' : PARENT[ui.page] ?? 'home');
+  return true;
+};
+onNative((event, data) => {
+  if (event === 'saved') return toast(data.ok ? 'Sicherung gespeichert.' : 'Die Sicherung wurde nicht gespeichert.');
+  if (data?.error) toast(esc(data.error), { alert: true });
+  if (['alarm', 'reminders'].includes(ui.page)) render();
+});
+if (!isNative && 'serviceWorker' in navigator && $('link[rel=manifest]') && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});

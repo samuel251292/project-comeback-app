@@ -43,6 +43,7 @@ export const emptyState = () => ({
   profile: emptyProfile(),
   onboarded: false, sample: false,
   shopping: null, // Einkaufsliste der Woche, siehe planning/shoppingPlanner.js
+  alarm: { on: false, snooze: 10 }, // Wecker, klingelt nur in der Android-App
   mosque: null, // gewählte Moschee mit ihren Zeiten, siehe integrations/masjidbox.js
   events: [], locations: [],
   checkins: {}, tasks: {}, logs: {}, meals: {}, water: {}, history: {}, ladder: {},

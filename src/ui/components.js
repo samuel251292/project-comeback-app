@@ -36,6 +36,8 @@ export const itemIcon = i => i.kind === 'meal' && ['breakfast', 'snack'].include
 /** action = 'name' oder 'name:argument'. Der Klick wird zentral in app.js verteilt. */
 export const btn = (html, action, cls = 'btn', attrs = '') => `<button type="button" class="${cls}" data-a="${esc(action)}" ${attrs}>${html}</button>`;
 export const primary = (label, action, ic = '', attrs = '') => btn(`<span>${label}</span>${ic ? icon(ic, 20) : ''}`, action, 'btn primary', attrs);
+/** Lange Listen: am Smartphone nur der Anfang, der Rest klappt auf. Ab zwei Spalten ist immer alles zu sehen. */
+export const fold = (ui, key, head, rest, label) => !rest ? head : `${head}<div class="fold-rest${ui.unfolded?.[key] ? '' : ' closed'}" id="fold-${key}">${rest}</div>${btn(`<span>${ui.unfolded?.[key] ? 'Weniger anzeigen' : label}</span>${icon('down', 18)}`, 'fold:' + key, 'btn secondary wide fold-btn', `aria-expanded="${!!ui.unfolded?.[key]}" aria-controls="fold-${key}"`)}`;
 export const secondary = (label, action, ic = '', attrs = '') => btn(`${ic ? icon(ic, 20) : ''}<span>${label}</span>`, action, 'btn secondary', attrs);
 export const iconBtn = (name, label, action, attrs = '') => btn(icon(name), action, 'icon-btn', `aria-label="${esc(label)}" ${attrs}`);
 /** Zeile einer Liste. Mit action wird sie zum Knopf. */

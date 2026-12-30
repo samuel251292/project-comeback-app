@@ -1,7 +1,8 @@
 // Sprachausgabe des Geräts. Nur Stimmen, die auf dem Gerät selbst laufen: Online-Stimmen würden Texte an Dritte senden.
 import { speechMs } from './coach.js';
+import { nativeSpeech } from '../native/bridge.js';
 
-const synth = globalThis.speechSynthesis;
+const synth = nativeSpeech ?? globalThis.speechSynthesis, utterance = text => nativeSpeech ? { text } : new SpeechSynthesisUtterance(text);
 export const localVoices = () => { try { return synth.getVoices().filter(v => v.localService && /^de([-_]|$)/i.test(v.lang)); } catch { return []; } };
 try { synth?.getVoices(); } catch { /* manche Browser laden die Liste erst nach dem ersten Aufruf */ }
 
@@ -13,7 +14,7 @@ export function createVoice(options) {
     say(text) {
       const { voice: wanted } = options(), list = localVoices(), voice = list.find(v => v.voiceURI === wanted) ?? list[0];
       if (!voice) return false;
-      const u = new SpeechSynthesisUtterance(text);
+      const u = utterance(text);
       Object.assign(u, { voice, lang: voice.lang, rate: 1.1 });
       u.onend = u.onerror = () => { if (current === u) { current = null; until = 0; } };
       current = u; until = Date.now() + speechMs(text) * 2; // falls der Browser kein Ende meldet
@@ -22,6 +23,6 @@ export function createVoice(options) {
       return true;
     },
     /** Muss beim Tippen laufen, sonst sperren manche Browser die Sprachausgabe. */
-    unlock() { try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); } catch { /* keine Sprachausgabe */ } }
+    unlock() { if (nativeSpeech) return; try { const u = utterance(' '); u.volume = 0; synth.speak(u); } catch { /* keine Sprachausgabe */ } }
   };
 }

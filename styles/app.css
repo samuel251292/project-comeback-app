@@ -222,3 +222,6 @@ dialog{border:1px solid rgba(255,255,255,.12);background:var(--bg-2);color:var(-
 .shop-extra{display:flex;align-items:center;gap:6px}.shop-extra .shop-item{flex:1;min-width:0}.shop-extra .icon-btn{margin-top:8px}.shop-add{margin:20px 0 4px}
 .accent-row{border-color:var(--accent-line);background:var(--accent-soft)}
 @media(max-width:359px){.shop-left{margin:0 -6px;padding:12px 6px}}
+/* Einklappen: nur solange alles in einer Spalte steht */
+.fold-btn{justify-content:space-between}.fold-btn svg{transition:transform .2s}.fold-btn[aria-expanded=true] svg{transform:rotate(180deg)}
+@media(max-width:767px){.fold-rest.closed{display:none}}@media(min-width:768px){.fold-btn{display:none}}

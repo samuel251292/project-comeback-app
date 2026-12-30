@@ -3,7 +3,7 @@ import { fmtDay } from '../../core/time.js';
 import { currentShopping, shoppingList } from '../../planning/shoppingPlanner.js';
 import { leftText } from './shopping.js';
 import { fastText } from './ramadan.js';
-import { bar, btn, empty, esc, icon, iconBtn, notice, photo, primary, row, secondary, segmented, title } from '../components.js';
+import { bar, btn, empty, esc, fold, icon, iconBtn, notice, photo, primary, row, secondary, segmented, title } from '../components.js';
 import { RECIPES, recipeById } from '../../data/recipes.js';
 import { adaptRecipe, mealChoice } from '../../planning/nutritionPlanner.js';
 
@@ -17,7 +17,8 @@ export function foodView({ planner, ui, today, now }) {
   const list = kinds => RECIPES.filter(r => kinds.includes(r.kind)).map(r => {
     const fit = adaptRecipe(r, diet);
     return btn(`${r.image ? photo(r.image) : `<span class="card-ic">${icon(r.kind === 'smoothie' ? 'apple' : r.kind === 'togo' ? 'bag' : 'utensils', 28)}</span>`}<span class="row-main"><b>${r.name}</b><small>${r.minutes} Min.${chosen.has(r.id) ? ' · eingeplant' : ''}</small>${fit.ok ? '' : `<small class="warn-text">Passt nicht: ${esc(fit.notes.at(-1))}</small>`}</span>${icon('right', 18)}`, `recipe:${r.id}`, 'recipe-row');
-  }).join('');
+  });
+  const recipes = (key, name, kinds) => { const l = list(kinds); return `<h2 class="h2">${name}</h2>${fold(ui, key, l.slice(0, 2).join(''), l.slice(2).join(''), `Alle ${l.length} anzeigen`)}`; };
   const prefs = [diet.halal && 'Halal', diet.vegetarian && 'Vegetarisch', diet.vegan && 'Vegan', diet.intolerances.length && `${diet.intolerances.length} Unverträglichkeit${diet.intolerances.length > 1 ? 'en' : ''}`, diet.exclude.length && `${diet.exclude.length} ausgeschlossen`].filter(Boolean).join(' · ') || 'Keine Vorgaben';
   const water = state.water[date] ?? 0, goal = state.profile.hydrationGoal;
   return `<div class="two-pane"><section class="glass pane media-top">${photo('berry', '', true)}<div class="inner">${title(date === today ? 'Heute' : fmtDay(date), 'Ernährung')}
@@ -26,7 +27,7 @@ export function foodView({ planner, ui, today, now }) {
     ${meals.map(m => row({ ic: m.togo ? 'bag' : 'utensils', label: esc(m.title), sub: esc([m.status === 'done' ? 'Erledigt' : m.status === 'skipped' ? 'Übersprungen' : m.pinned ? 'Verschoben' : '', m.sub || 'Freie Wahl'].filter(Boolean).join(' · ')), value: m.time, action: `task:${date}|${m.id}` })).join('') || empty('utensils', 'Für diesen Tag sind keine Mahlzeiten geplant.')}
     ${state.profile.hydration ? `<div class="water"><div><b>Flüssigkeit</b><small>${water} von ${goal} Gläsern</small></div>${iconBtn('minus', 'Ein Glas weniger', 'water:-1', water ? '' : 'disabled')}${iconBtn('plus', 'Ein Glas mehr', 'water:1')}</div>${bar(water, goal, 'Getrunkene Gläser')}` : row({ ic: 'drop', label: 'Flüssigkeitsroutine', sub: 'Gläser zählen, Ziel selbst festlegen', action: 'edit:diet' })}
     ${row({ ic: 'heart', label: 'Vorlieben', sub: prefs, action: 'edit:diet' })}</div></section>
-    <section class="glass pane"><h2 class="h2">Smoothies</h2>${list(['smoothie'])}<h2 class="h2">Mahlzeiten</h2>${list(['meal'])}<h2 class="h2">Für unterwegs</h2>${list(['togo'])}</section></div>`;
+    <section class="glass pane">${recipes('smoothies', 'Smoothies', ['smoothie'])}${recipes('meals', 'Mahlzeiten', ['meal'])}${recipes('togo', 'Für unterwegs', ['togo'])}</section></div>`;
 }
 export function recipeView({ planner, ui }) {
   const r = recipeById(ui.recipe), date = ui.date, meals = dayMeals(planner, date), fit = adaptRecipe(r, planner.state.profile.diet);
