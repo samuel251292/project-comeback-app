@@ -19,7 +19,7 @@ const calm=matchMedia('(prefers-reduced-motion: reduce)').matches,clamp=(v,a=0,b
 /** Weich los, weich an: 0 bis 1 zwischen a und b. */
 const ease=(x,a=0,b=1)=>{const k=clamp((x-a)/(b-a));return k*k*(3-2*k)};
 // Weiches Scrollen am Computer. Am Handy bleibt das gewohnte Scrollen des Geräts.
-if(!calm&&window.Lenis)new Lenis({autoRaf:true,anchors:{offset:-70},lerp:.075,allowNestedScroll:true});
+if(!calm&&window.Lenis)new Lenis({autoRaf:true,anchors:true,lerp:.075,allowNestedScroll:true});
 
 // ---- Tagesablauf ----
 const KIND={Aufstehen:'wake',Schlafen:'sleep',Training:'train',Abfahrt:'work',Dienst:'work','Zu Hause':'wake'},mins=t=>+t.slice(0,2)*60+ +t.slice(3);
