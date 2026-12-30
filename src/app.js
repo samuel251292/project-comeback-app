@@ -4,7 +4,7 @@ import { EVENT_TYPES, emptyState } from './data/defaults.js';
 import { sampleState } from './data/sampleProfile.js';
 import { recipeById } from './data/recipes.js';
 import { STAGE_ORDER } from './data/trainingProgram.js';
-import { createPlanner, freezeHistory, nextAction } from './planning/scheduleEngine.js';
+import { createPlanner, freezeHistory, moveSleep, nextAction, resetSleep, sleptFrom } from './planning/scheduleEngine.js';
 import { findAlternative, previewChange } from './planning/changePreview.js';
 import { mealChoice } from './planning/nutritionPlanner.js';
 import { createStore, browserAdapter } from './storage/store.js';
@@ -87,6 +87,7 @@ const setTask = (date, id, record) => {
 };
 const findItem = key => { const i = key.indexOf('|'); return planner.dayPlan(key.slice(0, i)).find(x => x.id === key.slice(i + 1)); };
 const record = (item, o) => ({ status: null, pinned: !!item.pinned, time: item.time, title: item.title, sub: item.sub ?? '', kind: item.kind, meal: item.meal, ...o });
+const wakeText = i => `Aufstehen bleibt um ${localParts(planner.sleepFor(i.id.slice(6)).wake, planner.tz).time} Uhr.`;
 function markDone(item) { setTask(item.date, item.id, record(item, { status: 'done' })); }
 
 // ---- Zeichnen ----
@@ -323,7 +324,8 @@ const actions = {
   task: key => { const i = findItem(key); if (i) { draft = { task: i }; const f = planner.fastFor(i.date); openSheet(taskSheet(i, state.mosque, f && { ...f, until: localParts(f.iftar, planner.tz).time })); } },
   'task-done': key => { const i = findItem(key); if (i.kind === 'training' && !state.logs[i.date]) { closeSheet(); return go('gym', { date: i.date, short: false }); } markDone(i); closeSheet(); render(); toast('Erledigt.'); },
   'task-skip': key => { const i = findItem(key); setTask(i.date, i.id, record(i, { status: 'skipped' })); closeSheet(); render(); toast('Übersprungen. Das ist in Ordnung.'); },
-  'task-reset': key => { const i = findItem(key); setTask(i.date, i.id, null); closeSheet(); render(); },
+  'sleep-now': key => { const i = findItem(key), { tasks } = moveSleep(planner, i, localParts(Date.now(), planner.tz).time, { status: 'done' }); patch({ tasks }); closeSheet(); render(); toast(`Gute Nacht. ${wakeText(i)}`); },
+  'task-reset': key => { const i = findItem(key); if (i.kind === 'sleep') patch({ tasks: resetSleep(planner, i) }); else setTask(i.date, i.id, null); closeSheet(); render(); },
   'meal-recipe': kind => { const { task } = draft, c = mealChoice(state, task.date, kind, task.togo); closeSheet(); c.recipe ? go('recipe', { fromShop: false, date: task.date, recipe: c.recipe, recipeMeal: kind, portion: c.portion }) : go('food', { date: task.date }); },
   recipe: arg => {
     const [id, kind] = arg.split('|'), togo = m => dayMeals(planner, ui.date).find(x => x.meal === m)?.togo, meals = dayMeals(planner, ui.date).map(m => m.meal), wish = { smoothie: ['breakfast', 'snack'], meal: ['lunch', 'dinner'], togo: ['lunch', 'snack', 'breakfast'] }[recipeById(id).kind];
@@ -357,7 +359,7 @@ const actions = {
   water: n => { patch({ water: { ...state.water, [ui.date]: Math.max(0, Math.min(99, (state.water[ui.date] ?? 0) + +n)) } }); render(); },
   checkin: d => {
     closeSheet();
-    const old = state.checkins[d], planned = Math.round(planner.sleepFor(d).planned / 15) * 15;
+    const old = state.checkins[d], bed = sleptFrom(planner, d), real = bed ? (planner.sleepFor(d).wake - bed) / MIN : planner.sleepFor(d).planned, planned = Math.max(0, Math.round(real / 15) * 15);
     go('checkin', { date: d, check: { date: d, step: 0, values: old ? { ...old, sleepMin: Math.round(old.sleepMin / 15) * 15 } : { sleepMin: Math.min(960, planned), quality: 0, energy: 0, body: 0, complaints: [] } } });
   },
   'check-sleep': n => { const v = ui.check.values; v.sleepMin = Math.max(0, Math.min(1005, v.sleepMin + +n)); render(); },
@@ -444,6 +446,10 @@ const submits = {
     const time = new FormData(form).get('time'), { task } = draft;
     if (!isTime(time)) return showError(form, 'Bitte eine Uhrzeit eintragen.');
     if (time === task.time) return closeSheet();
+    if (task.id.startsWith('sleep@')) {
+      const { tasks, date } = moveSleep(planner, task, time); patch({ tasks }); closeSheet(); render();
+      return toast(`Schlafbeginn: ${date === task.date ? '' : `${fmtDay(date)}, `}${time} Uhr. ${wakeText(task)}`);
+    }
     setTask(task.date, task.id, record(task, { time, pinned: true })); closeSheet(); render();
     const clash = planner.conflicts(task.date, task.date).find(c => c.pinned === task.id);
     toast(clash ? 'Verschoben, aber die Zeit überschneidet sich mit deinem Plan.' : `Auf ${time} Uhr verschoben.`);

@@ -108,7 +108,7 @@ export function createPlanner(state) {
       if (!item && (r.status === 'done' || r.pinned)) {
         item = { id, kind: r.kind, meal: r.meal, title: r.title, sub: r.sub ?? '', base: date };
         list.push(item);
-        if (r.pinned && r.status !== 'done') item.orphan = true;
+        if (r.pinned && r.status !== 'done' && !isSleep(id)) item.orphan = true;
       }
       if (!item) continue;
       item.status = r.status ?? null;
@@ -119,8 +119,8 @@ export function createPlanner(state) {
       }
     }
     // Abgeschlossenes Training steht für die Einheit des Tages.
-    const kept = list.some(i => i.id === 'training' && i.status === 'done')
-      ? list.filter(i => !['walk', 'recovery'].includes(i.id)) : list;
+    const trained = list.some(i => i.id === 'training' && i.status === 'done');
+    const kept = list.filter(i => i.status !== 'moved' && !(trained && ['walk', 'recovery'].includes(i.id)));
     return kept.map(i => ({ ...i, date, time: localParts(i.ms, tz).time }))
       .sort((a, b) => a.ms - b.ms || (ORDER[a.kind] ?? 9) - (ORDER[b.kind] ?? 9));
   }
@@ -168,12 +168,46 @@ export function createPlanner(state) {
       if (!state.tasks[d]) continue;
       for (const i of dayPlan(d).filter(x => x.pinned && x.status !== 'done' && x.status !== 'skipped')) {
         const hit = [addDays(d, -1), d].flatMap(commitments).find(c => i.ms >= c.departure && i.ms < c.arrival);
-        const s = [d, addDays(d, 1)].map(sleepFor).find(x => i.ms >= x.bed && i.ms < x.wake);
+        const s = [d, addDays(d, 1)].map(sleepFor).find(x => i.kind !== 'sleep' && i.ms >= x.bed && i.ms < x.wake);
         if (hit || s) out.push({ level: 'warn', date: d, pinned: i.id, title: 'Fixierte Zeit kollidiert', text: `${i.title} hast du auf ${i.time} Uhr fixiert. Das fällt in ${hit ? `„${hit.event.title}“ samt Fahrt` : 'deine Schlafzeit'}. Die Zeit bleibt stehen, bis du sie änderst.` });
       }
     }
     return out;
   }
+}
+
+/** Schlafbeginn: Die Kennung trägt den Tag des Aufstehens, deshalb bleibt sie auch über Mitternacht dieselbe. */
+const isSleep = id => id.startsWith('sleep@');
+/**
+ * Schlafbeginn verschieben. Es gilt der Tag, an dem die Uhrzeit am nächsten bei der bisherigen liegt:
+ * 23:59 auf 00:30 landet am Folgetag, 00:30 auf 23:30 wieder am Vorabend.
+ */
+export function moveSleep(planner, item, time, extra = {}) {
+  const { state, tz } = planner, days = [-1, 0, 1].map(n => addDays(item.date, n));
+  const date = days.reduce((best, d) => Math.abs(at(d, time, tz) - item.ms) < Math.abs(at(best, time, tz) - item.ms) ? d : best, item.date);
+  const base = { status: null, pinned: true, time, title: item.title, sub: item.sub ?? '', kind: 'sleep', ...extra }, tasks = { ...state.tasks };
+  for (const d of new Set([...days, localParts(planner.sleepFor(item.id.slice(6)).bed, tz).date])) {
+    const day = { ...tasks[d] }; delete day[item.id];
+    if (d === date) day[item.id] = base; else if (state.tasks[d]?.[item.id] || planner.dayPlan(d).some(i => i.id === item.id)) day[item.id] = { ...base, status: 'moved', pinned: false };
+    tasks[d] = day;
+  }
+  return { tasks, date };
+}
+/** Alle Einträge zu diesem Schlaf entfernen, es gilt wieder die geplante Zeit. */
+export function resetSleep(planner, item) {
+  const { state } = planner, tasks = { ...state.tasks };
+  for (const d of [-1, 0, 1].map(n => addDays(item.date, n))) if (tasks[d]?.[item.id]) { tasks[d] = { ...tasks[d] }; delete tasks[d][item.id]; }
+  return tasks;
+}
+/** Wann der Schlaf vor dem Aufstehen an diesem Tag wirklich begonnen hat, falls eingetragen. */
+export function sleptFrom(planner, date) {
+  for (const d of [date, addDays(date, -1)]) { const i = planner.dayPlan(d).find(x => x.id === 'sleep@' + date && x.status === 'done' && x.pinned); if (i) return i.ms; }
+  return null;
+}
+/** Offener Schlafbeginn vom Vorabend, solange die Nacht noch läuft. */
+export function lateSleep(planner, now) {
+  const { date } = localParts(now, planner.tz);
+  return planner.dayPlan(addDays(date, -1)).find(i => isSleep(i.id) && !i.status && i.ms <= now && planner.sleepFor(i.id.slice(6)).wake > now) ?? null;
 }
 
 /** Nächste offene Aufgabe ab jetzt, auch über Mitternacht. */

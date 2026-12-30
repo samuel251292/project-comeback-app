@@ -1,7 +1,7 @@
 // Startbildschirm: Was steht an, wann beginnt es, wie geht es.
 import { addDays, fmtDay, fmtDuration, fmtHours, fmtMonth, fmtShort, isoWeek, localParts, startOfWeek, toMinutes, WEEKDAYS, MIN } from '../../core/time.js';
-import { bar, btn, esc, icon, iconBtn, notice, photo, primary } from '../components.js';
-import { nextAction, progress } from '../../planning/scheduleEngine.js';
+import { bar, btn, esc, icon, iconBtn, notice, photo, primary, row } from '../components.js';
+import { lateSleep, nextAction, progress } from '../../planning/scheduleEngine.js';
 import { mealChoice } from '../../planning/nutritionPlanner.js';
 import { recipeById } from '../../data/recipes.js';
 import { drivingRisk, OUTCOMES } from '../../planning/recoveryPlanner.js';
@@ -82,11 +82,12 @@ export function homeView({ planner, ui, now, today, session }) {
     info.outcome && !['regular', 'suspend'].includes(info.outcome) ? notice(`<b>${OUTCOMES[info.outcome].label}.</b> ${OUTCOMES[info.outcome].text}`) : '',
     ...conflicts.filter(c => c.level === 'info').map(c => notice(`<b>${esc(c.title)}.</b> ${esc(c.text)}`))
   ].join('');
+  const late = isToday ? lateSleep(planner, now) : null;
   const later = isToday && next && next.date !== date ? `<p class="later">Als Nächstes: morgen ${next.time} ${esc(next.title)} · <span data-count="${next.ms}">${countdown(next.ms, now)}</span></p>` : '';
   const week = `<section class="week-card glass ${ui.week ? 'open' : ''}" id="week" aria-label="Woche">${weekStrip(planner, date, today)}</section>`;
   const agenda = `<section class="agenda" aria-labelledby="day">
     <div class="line"><h2 class="h2" id="day" tabindex="-1">${isToday ? 'Dein Tag' : fmtDay(date)}</h2>${isToday ? '' : btn('Zu heute', 'select:' + today, 'link')}${btn(`<span>Woche</span>${icon('down', 16)}`, 'week', 'link week-toggle', `aria-expanded="${!!ui.week}" aria-controls="week"`)}</div>
-    ${warnings}${timeline(planner, date, next, now)}${later}
+    ${warnings}${late ? row({ ic: 'moon', label: 'Noch wach?', sub: `Schlafbeginn war gestern um ${late.time} Uhr`, action: openTask(late), cls: 'accent-row' }) : ''}${timeline(planner, date, next, now)}${later}
     <div class="line small"><span>Erledigt</span><strong>${done} von ${items.length}</strong></div>${bar(done, items.length, 'Erledigte Aufgaben')}
     ${btn(`${icon('plus', 20)}<span>Dienst oder Termin</span>`, `event-new:${date}`, 'btn secondary wide')}${hints}</section>`;
   const suhoor = planner.fastFor(date) ? 'Suhoor' : '';

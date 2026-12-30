@@ -83,7 +83,7 @@ const cleanCheck = c => isObj(c) && num(c.sleepMin, 0, 1440) !== null ? {
   sleepMin: c.sleepMin, quality: num(c.quality, 1, 5, 3), energy: num(c.energy, 1, 5, 3), body: num(c.body, 1, 5, 3),
   complaints: list(c.complaints).filter(x => COMPLAINTS[x])
 } : null;
-const cleanTask = t => isObj(t) && ['done', 'skipped', null, undefined].includes(t.status) ? {
+const cleanTask = t => isObj(t) && ['done', 'skipped', 'moved', null, undefined].includes(t.status) ? {
   status: t.status ?? null, pinned: !!t.pinned, time: time(t.time), title: text(t.title, 120), sub: text(t.sub, 160), kind: text(t.kind, 20), meal: text(t.meal, 20) || undefined
 } : null;
 const cleanTasks = v => isObj(v) ? Object.fromEntries(Object.entries(v).filter(([k]) => safeTaskId(k)).map(([k, t]) => [k, cleanTask(t)]).filter(([, t]) => t)) : null;
