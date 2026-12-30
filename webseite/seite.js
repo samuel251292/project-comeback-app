@@ -30,7 +30,7 @@ for(const d of DAYS){let add=0;d.ev=[];for(const p of d.plan){if(!p){add=1440;co
 // Balken über Mitternacht hinaus: Dienst bis 07:00, Heimfahrt, Schlaf bis 16:15
 Object.assign(DAYS[3],{work:[[18.5,31.5]],sleep:[[0,8],[31.75,40.25]]});
 const springs=new Map();let day=1,pos=0,from=null,fromAt=-1e9;
-const box=$('.day'),clock=$('.clock'),what=$('.what'),pin=$('.pin'),photos=$$('.photos [data-k]'),SWITCH=1100;
+let shown=-1;const list=$('.stations'),box=$('.day'),clock=$('.clock'),what=$('.what'),pin=$('.pin'),photos=$$('.photos [data-k]'),SWITCH=1100;
 // Zählwerk: jede Ziffer ist ein Streifen von 0 bis 9 und rollt auf kürzestem Weg zur nächsten
 const reel=`<i class="reel"><b>${[0,1,2,3,4,5,6,7,8,9,0].join('<br>')}</b></i>`;clock.innerHTML=reel+reel+'<i class="dot">:</i>'+reel+reel;
 const reels=$$('.reel b',clock),digits=e=>[...e.time.replace(':','')].map(Number),turn=(a,b,s)=>{let d=(b-a+10)%10;if(d>5)d-=10;return a+d*s};let now=[0,5,0,0,0];
@@ -41,8 +41,8 @@ function pick(n,first){
   const d=DAYS[n];if(!first&&!calm){from=[...now];fromAt=performance.now()}day=n;$$('.day .tabs button').forEach((b,i)=>b.setAttribute('aria-pressed',i===n));
   const at=h=>clamp((h*60-d.from)/(d.to-d.from))*100;
   for(const{i,k,m}of bars){const s=d[k][m];if(s){i.style.left=at(s[0])+'%';i.style.width=at(s[1])-at(s[0])+'%'}else i.style.width='0%'}
-  const all=$('.stations');all.innerHTML=d.ev.map((e,k)=>`<li><button type="button"><time>${e.time}</time><span>${e.title}${e.next&&!d.ev[k-1].next?'<small>am nächsten Tag</small>':''}</span></button></li>`).join('');
-  $$('button',all).forEach((b,k)=>b.onclick=()=>goTo(box,(k+.5)/d.ev.length));
+  shown=-1;list.innerHTML=d.ev.map((e,k)=>`<li><button type="button"><time>${e.time}</time><span>${e.title}${e.next&&!d.ev[k-1].next?'<small>am nächsten Tag</small>':''}</span></button></li>`).join('');
+  $$('button',list).forEach((b,k)=>b.onclick=()=>goTo(box,(k+.5)/d.ev.length));
   what.innerHTML=d.ev.map(e=>`<div><strong${e.kind==='train'?' class="hot"':''}>${e.title}</strong><span>${(e.next?'Am nächsten Tag. ':'')+e.sub.replace('&','&amp;')}</span></div>`).join('');
   pos=Math.min(pos,d.ev.length-1);springs.delete(box);springs.set(box,{x:pos,v:0});drawDay();wake();
 }
@@ -54,7 +54,9 @@ function drawDay(){
   const s=from?ease((performance.now()-fromAt)/SWITCH):1;if(s<1)goal=goal.map((g,k)=>k<4?turn(from[k],((g%10)+10)%10,s):from[k]+(g-from[k])*s);else from=null;
   now=goal;reels.forEach((r,k)=>r.style.transform=`translateY(${-(((goal[k]%10)+10)%10)/11*100}%)`);pin.style.left=goal[4]+'%';
   [...what.children].forEach((w,k)=>{const d=k-pos,o=1-ease(Math.abs(d),0,.62);w.style.opacity=o;w.style.visibility=o>.001?'visible':'hidden';w.style.transform=calm?'none':`translateY(${clamp(d,-1,1)*44}px)`});
-  const m=n===e?0:ease(f),near=Math.round(pos);$$('.stations li').forEach((l,k)=>{l.classList.toggle('on',k===near);k===near?l.firstChild.setAttribute('aria-current','time'):l.firstChild.removeAttribute('aria-current')});
+  const m=n===e?0:ease(f),near=Math.round(pos);if(near!==shown){shown=near;[...list.children].forEach((l,k)=>{l.classList.toggle('on',k===near);k===near?l.firstChild.setAttribute('aria-current','time'):l.firstChild.removeAttribute('aria-current')});
+    // Am Handy ist die Liste eine Leiste: Die aktuelle Zeit rückt in die Mitte.
+    const l=list.children[near];if(list.scrollWidth>list.clientWidth+1)list.scrollTo({left:l.offsetLeft-(list.clientWidth-l.offsetWidth)/2,behavior:calm?'auto':'smooth'})}
   for(const h of photos){const k=h.dataset.k,o=(e.kind===k?1-m:0)+(n.kind===k?m:0);h.style.opacity=o;h.style.transform=calm?'none':`scale(${1.08-.08*o})`}
   clock.style.color=`color-mix(in srgb,#ff5b16 ${(((e.kind==='train'?1-m:0)+(n.kind==='train'?m:0))*100).toFixed(1)}%,#fafafa)`;
 }
@@ -102,9 +104,15 @@ function frame(){
   let here=menu[0][0];for(const[l,s]of menu)if(s.getBoundingClientRect().top<H*.45)here=l;menu.forEach(([l])=>l.classList.toggle('here',l===here));
 }
 function open(n){step=n;accs.forEach((x,i)=>{const o=i===n;if(x.classList.contains('open')!==o){x.classList.toggle('open',o);$('button',x).setAttribute('aria-expanded',o);$('.acc-body',x).inert=!o}})}
-const choose=n=>{if(wide.matches)goTo(app,(n+.5)/accs.length);else{open(n);wake()}};
+const choose=n=>{if(wide.matches)goTo(app,(n+.5)/accs.length);else{open(n);wake();
+  // Der angetippte Punkt darf nicht unter das Bild rutschen, wenn darüber einer zuklappt.
+  setTimeout(()=>{const d=accs[n].getBoundingClientRect().top-pic.getBoundingClientRect().bottom;if(d<0&&step===n&&pic.getBoundingClientRect().left<accs[n].getBoundingClientRect().right-9)scrollBy({top:d-4,behavior:calm?'auto':'smooth'})},700)}};
 accs.forEach((x,n)=>$('button',x).onclick=()=>choose(n));
 $$('.quick [data-open]').forEach(l=>l.addEventListener('click',e=>{const n=+l.dataset.open;if(wide.matches){e.preventDefault();e.stopPropagation();goTo(app,(n+.5)/accs.length)}else{open(n);wake()}}));
+// Am Handy: auf dem App-Bild nach links oder rechts wischen
+let touch=null;const pic=$('.app .right');
+pic.addEventListener('touchstart',e=>{const t=e.touches[0];touch=e.touches.length===1?{x:t.clientX,y:t.clientY}:null},{passive:true});
+pic.addEventListener('touchend',e=>{if(!touch||wide.matches)return;const t=e.changedTouches[0],x=t.clientX-touch.x,y=t.clientY-touch.y;touch=null;if(Math.abs(x)>40&&Math.abs(x)>1.5*Math.abs(y)){open(clamp(step-Math.sign(x),0,accs.length-1));wake()}},{passive:true});
 // Anleitung passend zum Gerät
 const device=/android/i.test(navigator.userAgent)?'android':/iphone|ipad/i.test(navigator.userAgent)?'ios':'pc',how=d=>$$('.how [data-d]').forEach(x=>x.matches('button')?x.setAttribute('aria-pressed',x.dataset.d===d):x.classList.toggle('on',x.dataset.d===d));
 $$('.devices button').forEach(b=>b.onclick=()=>how(b.dataset.d));how(device);
