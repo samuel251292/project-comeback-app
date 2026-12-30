@@ -16,8 +16,8 @@ const DAYS=[
 const MOVES=[['bodyweight-squat','Kniebeuge'],['push-up','Liegestütz'],['jumping-jacks','Hampelmann'],['pull-up','Klimmzug'],['mountain-climbers','Bergsteiger'],['single-arm-db-row','Einarmiges Rudern'],['bicycle-crunch','Fahrrad-Crunch'],['kettlebell-sumo-deadlift','Sumo-Kreuzheben'],['dead-bug','Dead Bug'],['bird-dog','Bird Dog']];
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const calm=matchMedia('(prefers-reduced-motion: reduce)').matches,clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
-/** Weich los, weich an: 0 bis 1 zwischen a und b, ohne Knick an beiden Enden. */
-const ease=(x,a=0,b=1)=>{const k=clamp((x-a)/(b-a));return k*k*k*(k*(k*6-15)+10)};
+/** Weich los, weich an: 0 bis 1 zwischen a und b. */
+const ease=(x,a=0,b=1)=>{const k=clamp((x-a)/(b-a));return k*k*(3-2*k)};
 // Weiches Scrollen am Computer. Am Handy bleibt das gewohnte Scrollen des Geräts.
 if(!calm&&window.Lenis)new Lenis({autoRaf:true,anchors:{offset:-70},lerp:.075,allowNestedScroll:true});
 
@@ -27,33 +27,33 @@ for(const d of DAYS){let add=0;d.ev=[];for(const p of d.plan){if(!p){add=1440;co
   d.from=d.ev[0].t-60;d.to=d.ev.at(-1).t+60}
 // Balken über Mitternacht hinaus: Dienst bis 07:00, Heimfahrt, Schlaf bis 16:15
 Object.assign(DAYS[3],{work:[[18.5,31.5]],sleep:[[0,8],[31.75,40.25]]});
-let day=1,p=0,shown=0,shift=0,shiftAt=-1e9;
-const box=$('.day'),clock=$('.clock'),what=$('.what'),pin=$('.pin'),photos=$$('.photos [data-k]'),SWITCH=900;
-// Jede Ziffer hat ihren festen Platz, sonst zittert die Uhr beim Laufen
-clock.innerHTML='<i>0</i><i>5</i><i class="dot">:</i><i>0</i><i>0</i>';const digits=[...clock.children];
+const springs=new Map();let day=1,pos=0,from=null,fromAt=-1e9;
+const box=$('.day'),clock=$('.clock'),what=$('.what'),pin=$('.pin'),photos=$$('.photos [data-k]'),SWITCH=1100;
+// Zählwerk: jede Ziffer ist ein Streifen von 0 bis 9 und rollt auf kürzestem Weg zur nächsten
+const reel=`<i class="reel"><b>${[0,1,2,3,4,5,6,7,8,9,0].join('<br>')}</b></i>`;clock.innerHTML=reel+reel+'<i class="dot">:</i>'+reel+reel;
+const reels=$$('.reel b',clock),digits=e=>[...e.time.replace(':','')].map(Number),turn=(a,b,s)=>{let d=(b-a+10)%10;if(d>5)d-=10;return a+d*s};let now=[0,5,0,0,0];
 DAYS.forEach((d,n)=>{const b=document.createElement('button');b.type='button';b.textContent=d.tab;b.onclick=()=>pick(n);$('.tabs').append(b)});
 // Immer dieselben Balken, damit sie beim Dienstwechsel gleiten
 const bars=[['sleep',0],['sleep',1],['work',0],['train',0]].map(([k,m])=>{const i=document.createElement('i');i.className='b-'+k;$('.segs').append(i);return{i,k,m}});
 function pick(n,first){
-  const d=DAYS[n],before=shown;day=n;$$('.tabs button').forEach((b,i)=>b.setAttribute('aria-pressed',i===n));
-  const pos=h=>clamp((h*60-d.from)/(d.to-d.from))*100;
-  for(const{i,k,m}of bars){const s=d[k][m];if(s){i.style.left=pos(s[0])+'%';i.style.width=pos(s[1])-pos(s[0])+'%'}else i.style.width='0%'}
+  const d=DAYS[n];if(!first&&!calm){from=[...now];fromAt=performance.now()}day=n;$$('.tabs button').forEach((b,i)=>b.setAttribute('aria-pressed',i===n));
+  const at=h=>clamp((h*60-d.from)/(d.to-d.from))*100;
+  for(const{i,k,m}of bars){const s=d[k][m];if(s){i.style.left=at(s[0])+'%';i.style.width=at(s[1])-at(s[0])+'%'}else i.style.width='0%'}
   $('#liste').innerHTML=d.ev.map(e=>`<li>${e.next?'Am nächsten Tag, ':''}${e.time} Uhr: ${e.title}${e.sub?', '+e.sub.replace('&','&amp;'):''}</li>`).join('');
   what.innerHTML=d.ev.map(e=>`<div><strong${e.kind==='train'?' class="hot"':''}>${e.title}</strong><span>${(e.next?'Am nächsten Tag. ':'')+e.sub.replace('&','&amp;')}</span></div>`).join('');
-  drawDay();if(!first&&!calm){shift=before-shown;shiftAt=performance.now();wake()}
+  pos=Math.min(pos,d.ev.length-1);springs.delete(box);springs.set(box,{x:pos,v:0});drawDay();wake();
 }
-/** Jeder Punkt des Tages: erst stehen lassen, dann läuft die Uhr weich zum nächsten, Text und Bild blenden dabei über. */
+/** pos ist die Stelle im Tag: 2 heißt dritter Punkt, 2,5 heißt halb unterwegs zum vierten. Ziffern, Text, Bild und Balken folgen alle demselben Wert. */
 function drawDay(){
-  const {ev,from,to}=DAYS[day],last=ev.length-1,x=clamp(p*1.04-.02)*(last+.3),i=Math.min(last,Math.floor(x)),f=x-i,e=ev[i],n=ev[i+1];
-  const go=n?ease(f,.22,.92):0,m=e.t+(n?(n.t-e.t)*go:0);shown=m;
-  const s=1-ease((performance.now()-shiftAt)/SWITCH),t=((Math.round(m+shift*s)%1440)+1440)%1440;
-  const text=String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');digits.forEach((g,k)=>{if(g.textContent!==text[k])g.textContent=text[k]});
-  pin.style.left=(m-from)/(to-from)*100+'%';
-  const out=n?ease(f,.2,.52):0,into=n?ease(f,.6,.94):0;
-  [...what.children].forEach((w,k)=>{const o=k===i?1-out:k===i+1?into:0;w.style.opacity=o;w.style.visibility=o?'visible':'hidden';w.style.transform=calm?'none':`translateX(${k===i?-34*out:34*(1-into)}px)`});
-  const mix=n?ease(f,.24,.9):0;
-  for(const h of photos){const k=h.dataset.k,o=(e.kind===k?1-mix:0)+(n&&n.kind===k?mix:0);h.style.opacity=o;h.style.transform=calm?'none':`scale(${1.1-.1*o})`}
-  const hot=(e.kind==='train'?1-mix:0)+(n?.kind==='train'?mix:0);clock.style.color=`color-mix(in srgb,#ff5b16 ${(hot*100).toFixed(1)}%,#fafafa)`;
+  const {ev,from:a0,to}=DAYS[day],i=clamp(Math.floor(pos),0,ev.length-1),f=clamp(pos-i),e=ev[i],n=ev[i+1]??e;
+  const A=digits(e),B=digits(n),pinAt=(e.t+(n.t-e.t)*f-a0)/(to-a0)*100;
+  let goal=[...A.map((d,k)=>turn(d,B[k],f)),pinAt];
+  const s=from?ease((performance.now()-fromAt)/SWITCH):1;if(s<1)goal=goal.map((g,k)=>k<4?turn(from[k],((g%10)+10)%10,s):from[k]+(g-from[k])*s);else from=null;
+  now=goal;reels.forEach((r,k)=>r.style.transform=`translateY(${-(((goal[k]%10)+10)%10)/11*100}%)`);pin.style.left=goal[4]+'%';
+  [...what.children].forEach((w,k)=>{const d=k-pos,o=1-ease(Math.abs(d),0,.62);w.style.opacity=o;w.style.visibility=o>.001?'visible':'hidden';w.style.transform=calm?'none':`translateY(${clamp(d,-1,1)*44}px)`});
+  const m=n===e?0:ease(f);
+  for(const h of photos){const k=h.dataset.k,o=(e.kind===k?1-m:0)+(n.kind===k?m:0);h.style.opacity=o;h.style.transform=calm?'none':`scale(${1.08-.08*o})`}
+  clock.style.color=`color-mix(in srgb,#ff5b16 ${(((e.kind==='train'?1-m:0)+(n.kind==='train'?m:0))*100).toFixed(1)}%,#fafafa)`;
 }
 
 // ---- Satz, der beim Scrollen hell wird ----
@@ -74,20 +74,24 @@ addEventListener('pointermove',e=>{if(!drag)return;const d=e.clientX-drag.x;drag
 strip.addEventListener('click',e=>{if(drag?.moved>6){e.stopPropagation();e.preventDefault()}},true);strip.addEventListener('dragstart',e=>e.preventDefault());
 
 // ---- Alles, was am Scrollen hängt ----
-// Jeder Wert gleitet seinem Ziel nach. So gibt es auch bei schnellem Scrollen keinen Sprung.
-const scenes=$$('[data-scene]'),tells=$$('.tells article'),screens=$$('.pin-phone img'),phone=$('.pin-phone .phone'),head=$('#kopf'),soft=new Map(),TAU=150;
+// Jeder Wert hängt an einer gedämpften Feder: Sie läuft sanft los und sanft aus und schwingt nicht über.
+const scenes=$$('[data-scene]'),tells=$$('.tells article'),screens=$$('.pin-phone img'),phone=$('.pin-phone .phone'),head=$('#kopf');
 let dt=16,moving=false;
-function glide(key,goal){const old=soft.get(key);if(old===undefined||calm){soft.set(key,goal);return goal}
-  let v=old+(goal-old)*(1-Math.exp(-dt/TAU));if(Math.abs(goal-v)<.00015)v=goal;else moving=true;soft.set(key,v);return v}
+function spring(key,goal,speed,lag=0){let s=springs.get(key);if(!s||calm){s={x:goal,v:0};springs.set(key,s);return goal}
+  const h=dt/1000;if(lag){const end=goal;s.g=(s.g??s.x)+(goal-(s.g??s.x))*(1-Math.exp(-h/lag));if(Math.abs(end-s.g)<.0003)s.g=end;else moving=true;goal=s.g}
+  const d=s.x-goal,j=(s.v+speed*d)*h,k=Math.exp(-speed*h);s.v=(s.v-speed*j)*k;s.x=goal+(d+j)*k;
+  if(Math.abs(s.x-goal)<.0003&&Math.abs(s.v)<.002){s.x=goal;s.v=0}else moving=true;return s.x}
+/** Stufen statt Zwischenstand: Hört man mittendrin auf zu scrollen, läuft der Wechsel trotzdem zu Ende. */
+const stop=(x,last)=>clamp(Math.round(x),0,last);
 function frame(){
-  const H=innerHeight;moving=performance.now()-shiftAt<SWITCH;
+  const H=innerHeight;moving=!!from;
   head.classList.toggle('solid',scrollY>H*.7);
   for(const s of scenes){const r=s.getBoundingClientRect(),far=r.bottom<-H||r.top>2*H;
-    if(s===box){const g=clamp(-r.top/(r.height-H));if(far)soft.set(s,g);p=glide(s,g);if(!far)drawDay()}
+    if(s===box){const last=DAYS[day].ev.length-1,g=stop(clamp(-r.top/(r.height-H))*(last+1)-.5,last);if(far)springs.set(s,{x:g,v:0});pos=spring(s,g,6.2,.2);if(!far)drawDay()}
     else if(far)continue;
-    else if(s.classList.contains('say')){const q=glide(s,clamp((H*.9-r.top)/(r.height*.75+H*.1)))*(spans.length+3);spans.forEach((w,i)=>w.style.opacity=calm?1:.2+.8*ease((q-i)/3))}
-    else if(!calm)s.style.setProperty('--p',glide(s,clamp(s.classList.contains('hero')?-r.top/H:(H-r.top)/(r.height+H))).toFixed(4))}
-  if(phone.offsetParent){const a=tells[0].getBoundingClientRect(),c=glide('app',clamp((H/2-a.top-a.height/2)/a.height,0,tells.length-1)),i=Math.floor(c),k=i+ease(c-i,.2,.8);
+    else if(s.classList.contains('say')){const q=spring(s,clamp((H*.9-r.top)/(r.height*.75+H*.1)),7)*(spans.length+3);spans.forEach((w,i)=>w.style.opacity=calm?1:.2+.8*ease((q-i)/3))}
+    else if(!calm)s.style.setProperty('--p',spring(s,clamp(s.classList.contains('hero')?-r.top/H:(H-r.top)/(r.height+H)),8).toFixed(4))}
+  if(phone.offsetParent){const a=tells[0].getBoundingClientRect(),k=spring('app',stop((H/2-a.top-a.height/2)/a.height,tells.length-1),6.2,.2);
     screens.forEach((m,n)=>m.style.transform=`translateY(${(n-k)*100}%)`);
     if(!calm)phone.style.transform=`rotateY(${-10*Math.cos(Math.PI*k)}deg) rotateX(${3*Math.sin(Math.PI*k)}deg)`}
 }
