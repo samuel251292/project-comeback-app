@@ -78,7 +78,7 @@ strip.addEventListener('click',e=>{if(drag?.moved>6){e.stopPropagation();e.preve
 
 // ---- Alles, was am Scrollen hängt ----
 // Jeder Wert hängt an einer gedämpften Feder: Sie läuft sanft los und sanft aus und schwingt nicht über.
-const scenes=$$('[data-scene]'),app=$('.app'),accs=$$('.acc'),screens=$$('.app .phone img'),phone=$('.app .phone'),wide=matchMedia('(min-width:900px) and (min-height:620px)'),menu=$$('header nav a').map(a=>[a,$(a.hash)]);let step=0;
+const scenes=$$('[data-scene]'),app=$('.app'),accs=$$('.acc'),screens=$$('.app .phone img'),phone=$('.app .phone'),wide=matchMedia('(min-width:900px) and (min-height:620px)'),menu=$$('header nav a').map(a=>[a,$(a.hash)]);let step=0,want=0,since=0;
 let dt=16,moving=false;
 function spring(key,goal,speed,lag=0){let s=springs.get(key);if(!s||calm){s={x:goal,v:0};springs.set(key,s);return goal}
   const h=dt/1000;if(lag){const end=goal;s.g=(s.g??s.x)+(goal-(s.g??s.x))*(1-Math.exp(-h/lag));if(Math.abs(end-s.g)<.0003)s.g=end;else moving=true;goal=s.g}
@@ -93,9 +93,12 @@ function frame(){
     else if(far)continue;
     else if(s.classList.contains('say')){const q=spring(s,clamp((H*.9-r.top)/(r.height*.75+H*.1)),7)*(spans.length+3);spans.forEach((w,i)=>w.style.opacity=calm?1:.2+.8*ease((q-i)/3))}
     else if(!calm)s.style.setProperty('--p',spring(s,clamp(s.classList.contains('hero')?-r.top/H:(H-r.top)/(r.height+H)),8).toFixed(4))}
-  const a=app.getBoundingClientRect();if(wide.matches&&a.top<H&&a.bottom>0)open(stop(clamp(-a.top/(a.height-H))*accs.length-.5,accs.length-1));
-  const k=spring('app',step,6.2,.2);screens.forEach((m,n)=>m.style.transform=`translateY(${(n-k)*100}%)`);
-  if(!calm)phone.style.transform=`rotateY(${-11*Math.cos(Math.PI*k)}deg) rotateX(${3*Math.sin(Math.PI*k)}deg)`;
+  const a=app.getBoundingClientRect();far=clamp(-a.top/(a.height-H));
+  // Beim schnellen Durchscrollen nicht jeden Punkt aufklappen: erst, wenn man kurz bei ihm bleibt.
+  if(wide.matches&&a.top<H&&a.bottom>0){const n=stop(far*accs.length-.5,accs.length-1),t=performance.now();if(n!==want){want=n;since=t}if(n!==step){if(calm||t-since>170)open(n);else moving=true}}
+  const k=spring('app',step,5,.2);screens.forEach((m,n)=>m.style.transform=`translateY(${(n-k)*100}%)`);
+  // Eine einzige langsame Drehung über den ganzen Abschnitt, nie hin und her.
+  const w=spring('turn',wide.matches?far:step/(accs.length-1),2,.35);if(!calm)phone.style.transform=`rotateX(2deg) rotateY(${(-9+18*w).toFixed(3)}deg)`;
   let here=menu[0][0];for(const[l,s]of menu)if(s.getBoundingClientRect().top<H*.45)here=l;menu.forEach(([l])=>l.classList.toggle('here',l===here));
 }
 function open(n){step=n;accs.forEach((x,i)=>{const o=i===n;if(x.classList.contains('open')!==o){x.classList.toggle('open',o);$('button',x).setAttribute('aria-expanded',o);$('.acc-body',x).inert=!o}})}
