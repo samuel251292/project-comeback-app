@@ -3,92 +3,79 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>PROJECT COMEBACK – Dein Weg zurück passt in deinen Dienstplan</title>
+<title>PROJECT COMEBACK – Dein Tag. Dein Comeback.</title>
 <meta name="description" content="Die Fitness-App für Menschen mit wechselnden Diensten und für alle, die wieder anfangen. Training, Mahlzeiten und Schlaf richten sich jeden Tag nach deinem Dienstplan.">
 <meta name="robots" content="noindex"><!-- entfernen, sobald Impressum und Datenschutzerklärung stehen -->
 <meta name="theme-color" content="#090a0c">
 <meta property="og:title" content="PROJECT COMEBACK">
-<meta property="og:description" content="Dein Weg zurück passt in deinen Dienstplan.">
+<meta property="og:description" content="Dein Tag. Dein Comeback..">
 <link rel="icon" href="logo/favicon.ico" sizes="48x48">
 <link rel="icon" href="logo/Favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="logo/App-180.png">
 <link rel="preload" href="fonts/BarlowCondensed-BoldItalic.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 <a class="skip" href="#inhalt">Zum Inhalt</a>
-<header id="kopf">
-  <a class="brand" href="#inhalt" aria-label="PROJECT COMEBACK, nach oben"><img src="logo/Header.svg" alt="" width="1080" height="304"></a>
-  <nav aria-label="Seite"><a href="#dienst">Dein Tag</a><a href="#app">Die App</a><a href="#uebungen">Übungen</a><a href="#start">App holen</a></nav>
-  <a class="btn main small" href="../"><span>App öffnen</span></a>
-</header>
+<header id="kopf"><div class="wrap">
+  <a class="brand" href="#start" aria-label="PROJECT COMEBACK, nach oben"><img src="logo/Header.svg" alt="" width="1080" height="304"></a>
+  <nav aria-label="Seite"><a href="#start">Start</a><a href="#funktionen">Funktionen</a><a href="#alltag">Dein Alltag</a><a href="#uebungen">Übungen</a><a href="#fragen">Fragen</a></nav>
+  <a class="btn main small" href="#installieren"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>App installieren</span></a>
+</div></header>
 <main id="inhalt">
 
-<section class="hero" data-scene>
-  <div class="stage">
-    <img class="layer bg" src="img/hero-1672.webp" alt="" width="1672" height="941" fetchpriority="high">
-    <p class="giant" aria-hidden="true">COMEBACK</p>
-    <img class="layer man" src="img/kaempfer.webp" alt="Sportler wickelt sich orange Bandagen um die Hände" width="1672" height="941" fetchpriority="high">
-    <div class="shade"></div>
-    <div class="hero-text">
-      <h1>Dein Weg zurück passt in deinen Dienstplan.</h1>
-      <p>Training, Essen und Schlaf, jeden Tag neu geplant. Für Schichtarbeit und für alle, die wieder anfangen.</p>
-      <div class="btns"><a class="btn main" href="../"><span>Jetzt starten</span></a><a class="btn line" href="#dienst"><span>So sieht dein Tag aus</span></a></div>
-    </div>
-  </div>
-</section>
+<section id="start" class="hero" data-scene><div class="pinned"><div class="stage">
+  <img class="layer bg" src="img/hero-1672.webp" alt="" width="1672" height="941" fetchpriority="high">
+  <h1><span class="wrap">Dein Tag. Dein </span><span class="giant">Comeback</span></h1>
+  <img class="layer man" src="img/kaempfer.webp" alt="Sportler wickelt sich orange Bandagen um die Hände" width="1672" height="941" fetchpriority="high">
+  <div class="shade"></div>
+  <div class="hero-text wrap"><p>Training, Ernährung und Schlaf in einer App. Dein Plan passt sich deinem Alltag an, auch bei wechselnden Schichten.</p>
+    <div class="btns"><a class="btn main" href="#installieren"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>App installieren</span></a><a class="btn line" href="#funktionen"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l12 8-12 8Z"/></svg>App entdecken</span></a></div></div>
+</div>
+<nav class="quick" aria-label="Themen"><div class="wrap"><a href="#funktionen" data-open="0"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5H21V21H3ZM3 10H21M8 3V7M16 3V7"/></svg>Tagesplan</a><a href="#funktionen" data-open="1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9V15M5 6V18M5 12H19M19 6V18M22 9V15"/></svg>Training</a><a href="#funktionen" data-open="2"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7C2 1 1 15 7 21Q9 22 12 20Q15 22 17 21C23 15 22 1 12 7M12 7Q12 2 17 2M12 7L8 3"/></svg>Ernährung</a><a href="#alltag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 20V4M22 20V8M2 17H22M2 12H22M5 12V8H10V12"/></svg>Schlaf</a></div></nav>
+</div></section>
 
-<section class="say" data-scene><p class="words">Montag früh. Mittwoch Nacht. Freitag frei. Ein starrer Trainingsplan hält das nicht aus. Deiner wechselt mit dir die Schicht.</p></section>
+<section id="funktionen" class="app"><div class="stage"><div class="wrap">
+  <div class="left"><h2>Was steht <em>heute an?</em></h2><div class="accs"><div class="acc" data-n="0"><h3><button type="button" aria-expanded="true" aria-controls="p-plan" id="b-plan">Dein Tagesplan</button></h3><div class="acc-body" id="p-plan" role="region" aria-labelledby="b-plan"><p>Trag deinen Dienst ein und sieh auf einen Blick, wann du trainierst, isst und schläfst. Ändert sich der Dienst, ändert sich der Plan mit.</p></div></div><div class="acc" data-n="1"><h3><button type="button" aria-expanded="false" aria-controls="p-training" id="b-training">Training mit Coach</button></h3><div class="acc-body" id="p-training" role="region" aria-labelledby="b-training"><p>Eine Stimme sagt die Übung an, zählt in Echtzeit mit und erinnert an die Technik. Nach wenig Schlaf wird die Einheit leichter oder fällt aus.</p></div></div><div class="acc" data-n="2"><h3><button type="button" aria-expanded="false" aria-controls="p-essen" id="b-essen">Essen und Einkaufsliste</button></h3><div class="acc-body" id="p-essen" role="region" aria-labelledby="b-essen"><p>Rezepte für jeden Tag, im Dienst zum Mitnehmen. Daraus entsteht die Einkaufsliste für die ganze Woche. Immer ohne Schwein und Alkohol.</p></div></div><div class="acc" data-n="3"><h3><button type="button" aria-expanded="false" aria-controls="p-gebet" id="b-gebet">Gebet und Ramadan</button></h3><div class="acc-body" id="p-gebet" role="region" aria-labelledby="b-gebet"><p>Auf Wunsch stehen die Gebetszeiten im Tagesablauf. Im Ramadan richten sich Essen, Schlaf und Training nach Suhoor und Iftar.</p></div></div><div class="acc" data-n="4"><h3><button type="button" aria-expanded="false" aria-controls="p-wecker" id="b-wecker">Wecker nach Dienstplan</button></h3><div class="acc-body" id="p-wecker" role="region" aria-labelledby="b-wecker"><p>Vor dem Frühdienst klingelt er von selbst früher, mit deinem eigenen Ton. Kommt mit der Android-App, die gerade getestet wird.</p></div></div></div></div>
+  <div class="right"><div class="phone"><img src="img/heute.webp" alt="Tagesplan in der App" width="640" height="1385"><img src="img/training.webp" alt="Training in der App: Seilspringen mit Countdown" width="640" height="1385" loading=lazy><img src="img/einkauf.webp" alt="Einkaufsliste in der App" width="640" height="1385" loading=lazy><img src="img/ramadan.webp" alt="Tagesplan im Ramadan" width="640" height="1385" loading=lazy><img src="img/wecker.webp" alt="Wecker in der Android-App" width="640" height="1385" loading=lazy></div></div>
+</div></div></section>
 
-<section id="dienst" class="day" data-scene aria-label="Ein Tag mit PROJECT COMEBACK">
-  <div class="stage">
-    <div class="photos" aria-hidden="true"><img data-k="wake" src="img/wraps.webp" alt=""><img data-k="meal" src="img/berry.webp" alt="" loading="lazy"><img data-k="train" src="img/rope.webp" alt="" loading="lazy"><img data-k="work" src="img/bench.webp" alt="" loading="lazy"><i data-k="sleep"></i></div>
-    <div class="day-in">
-      <div class="day-top"><h2>Welcher Dienst steht an?</h2><div class="tabs" role="group" aria-label="Dienst wählen"></div></div>
-      <div class="now" aria-hidden="true"><div class="clock"></div><div class="what"><strong></strong><span></span></div></div>
-      <div class="band" aria-hidden="true"><div class="segs"></div><i class="pin"></i></div>
-      <div class="key" aria-hidden="true"><span><i class="b-sleep"></i>Schlaf</span><span><i class="b-work"></i>Dienst und Fahrt</span><span><i class="b-train"></i>Training</span><em>Zeiten aus der App, mit 30 Minuten Fahrt</em></div>
-      <ol class="sr" id="liste"></ol>
-    </div>
-  </div>
-</section>
+<section class="say" data-scene><div class="wrap"><p class="words">Montag früh. Mittwoch Nacht. Freitag frei. Dein Plan wechselt mit dir die Schicht.</p></div></section>
 
-<section id="app" class="app">
-  <div class="pin-phone" aria-hidden="true"><div class="phone"><img src="img/training.webp" alt=""><img src="img/einkauf.webp" alt="" loading="lazy"><img src="img/ramadan.webp" alt="" loading="lazy"><img src="img/wecker.webp" alt="" loading="lazy"></div></div>
-  <div class="tells">
-    <article><h2>Der Coach zählt mit.</h2><p>Du startest die Einheit und legst das Handy weg. Eine Stimme sagt die Übung an, zählt in Echtzeit und erinnert dich an die Technik. Nach wenig Schlaf wird die Einheit leichter oder fällt aus.</p><div class="phone"><img src="img/training.webp" alt="Training in der App: Seilspringen, Runde 1 von 6" loading="lazy"></div></article>
-    <article><h2>Einmal einkaufen, eine Woche essen.</h2><p>Frühstück, Mittag und Abend sind geplant, im Dienst mit etwas zum Mitnehmen. Daraus entsteht deine Einkaufsliste mit genauen Mengen. Halal, vegetarisch oder vegan, immer ohne Schwein und Alkohol.</p><div class="phone"><img src="img/einkauf.webp" alt="Einkaufsliste in der App: noch 35 Produkte" loading="lazy"></div></article>
-    <article><h2>Gebet und Ramadan gehören dazu.</h2><p>Auf Wunsch stehen die fünf Gebete im Tagesablauf und das Training liegt dazwischen. Im Ramadan richten sich Essen, Schlaf und Training nach Suhoor und Iftar.</p><div class="phone"><img src="img/ramadan.webp" alt="Tagesplan im Ramadan mit Suhoor und Gebetszeiten" loading="lazy"></div></article>
-    <article><h2>Der Wecker kennt deinen Dienst.</h2><p>Vor dem Frühdienst klingelt er von selbst früher, mit deinem eigenen Ton. Der Wecker kommt mit der Android-App, die gerade getestet wird.</p><div class="phone"><img src="img/wecker.webp" alt="Wecker in der Android-App" loading="lazy"></div></article>
-  </div>
-</section>
-
-<section id="uebungen" class="moves">
-  <div class="wrap"><h2>80 Übungen. Tippe eine an.</h2><p>Kraft, Ausdauer, Kampfsport und Beweglichkeit. Die App wählt aus, was zu deinen Zielen und Geräten passt.</p></div>
-  <div class="strip" tabindex="0" role="region" aria-label="Übungen, seitlich scrollen"></div>
-</section>
-
-<section class="private"><div class="wrap"><h2>Was du einträgst, bleibt bei dir.</h2><p>Kein Konto, kein Passwort, keine Werbung. Gewicht, Schlaf und Training liegen nur auf deinem Gerät und gehen an niemanden, auch nicht an deinen Arbeitgeber.</p></div></section>
-
-<section id="start" class="get"><div class="wrap">
-  <h2>So startest du</h2>
-  <div class="ways">
-    <article><h3>Im Browser, sofort</h3><p>Öffne die App, leg dein Profil an und trag deinen ersten Dienst ein. Dein Tagesplan steht.</p><a class="btn main" href="../"><span>Profil anlegen</span></a></article>
-    <article><h3>Auf deinem Startbildschirm</h3><dl><dt>Android, in Chrome</dt><dd>Menü mit den drei Punkten, dann „App installieren“ oder „Zum Startbildschirm hinzufügen“.</dd><dt>iPhone, in Safari</dt><dd>Teilen, dann „Zum Home-Bildschirm“.</dd></dl></article>
-    <article id="android"><h3>Android-App mit Wecker</h3><p>Sie ist in der Testphase. Der Download kommt hierher, sobald der Wecker auf echten Handys geprüft ist.</p></article>
-  </div>
-  <div class="faq">
-    <details><summary>Brauche ich Geräte?</summary><p>Nein. Du gibst an, was du hast, zum Beispiel ein Springseil, einen Rucksack oder Hanteln. Ohne Geräte trainierst du mit dem eigenen Körpergewicht.</p></details>
-    <details><summary>Wie melde ich mich an?</summary><p>Gar nicht. Dein Profil wird nur auf deinem Gerät gespeichert, darum gibt es weder E-Mail noch Passwort. Wechselst du das Gerät, nimmst du deine Daten mit der Exportdatei mit.</p></details>
-    <details><summary>Funktioniert sie ohne Internet?</summary><p>Ja. Nach dem ersten Öffnen läuft sie auch offline.</p></details>
-    <details><summary>Ersetzt die App einen Arzt?</summary><p>Nein. Sie stellt keine Diagnosen. Kläre den Wiedereinstieg nach Krankheit, Verletzung oder langer Pause vorher ärztlich ab und hör bei Schmerzen, Schwindel oder Atemnot sofort auf.</p></details>
+<section id="alltag" class="day" data-scene><div class="stage">
+  <div class="photos" aria-hidden="true"><img data-k="wake" src="img/wraps.webp" alt=""><img data-k="meal" src="img/berry.webp" alt="" loading="lazy"><img data-k="train" src="img/rope.webp" alt="" loading="lazy"><img data-k="work" src="img/bench.webp" alt="" loading="lazy"><i data-k="sleep"></i></div>
+  <div class="wrap day-in">
+    <div class="day-top"><h2>Andere Schicht. <em>Gleiches Ziel.</em></h2><div class="tabs" role="group" aria-label="Dienst wählen"></div></div>
+    <div class="now" aria-hidden="true"><div class="clock"></div><div class="what"></div></div>
+    <ol class="stations" aria-label="Alle Stationen des Tages"></ol>
+    <div class="foot" aria-hidden="true"><div class="band"><div class="segs"></div><i class="pin"></i></div>
+      <div class="key"><span><i class="b-sleep"></i>Schlaf</span><span><i class="b-work"></i>Dienst und Fahrt</span><span><i class="b-train"></i>Training</span><em>Zeiten aus der App, mit 30 Minuten Fahrt</em></div></div>
   </div>
 </div></section>
 
-<section class="end" data-scene><img src="img/kaempfer.webp" alt="" width="1672" height="941" loading="lazy"><div class="wrap"><h2>Rebuild.<br>Rise.<br>Return.</h2><a class="btn dark" href="../"><span>Jetzt starten</span></a></div></section>
+<section id="uebungen" class="moves"><div class="wrap"><h2>80 Übungen. <em>Tippe eine an.</em></h2><p>Kraft, Ausdauer, Kampfsport und Beweglichkeit. Die App wählt aus, was zu deinen Zielen und Geräten passt.</p></div>
+  <div class="strip" tabindex="0" role="region" aria-label="Übungen, seitlich scrollen"></div></section>
+
+<section id="fragen" class="faq"><div class="wrap"><h2>Häufige <em>Fragen</em></h2><div>
+  <details><summary>Kann ich die App zuerst ausprobieren?</summary><p>Ja. Öffne sie und wähle „Beispielprofil ansehen“. Dein eigenes Profil legst du an, wann du willst.</p></details>
+  <details><summary>Brauche ich ein Konto oder einen App Store?</summary><p>Nein. Die App läuft im Browser und lässt sich von dort auf den Startbildschirm legen. Dein Profil wird nur auf deinem Gerät gespeichert, ohne E-Mail und Passwort.</p></details>
+  <details><summary>Wer sieht meine Daten?</summary><p>Nur du. Gewicht, Schlaf und Training werden nicht übertragen, auch nicht an deinen Arbeitgeber. Wechselst du das Gerät, nimmst du alles mit der Exportdatei mit.</p></details>
+  <details><summary>Geht es auch ohne Schichtdienst und ohne Geräte?</summary><p>Ja. Die App plant um jede Arbeitszeit herum, und viele Übungen brauchen nur dein Körpergewicht.</p></details>
+  <details><summary>Funktioniert sie ohne Internet?</summary><p>Ja. Nach dem ersten Öffnen läuft sie auch offline.</p></details>
+  <details><summary>Ersetzt die App einen Arzt?</summary><p>Nein. Kläre den Wiedereinstieg nach Krankheit, Verletzung oder langer Pause vorher ärztlich ab und hör bei Schmerzen, Schwindel oder Atemnot sofort auf.</p></details>
+</div></div></section>
+
+<section id="installieren" class="get"><div class="wrap">
+  <div><h2>Starte dein <em>Comeback.</em></h2><p>Öffne die App, leg dein Profil an und trag deinen ersten Dienst ein. Dein Tagesplan steht.</p><a class="btn main" href="../"><span>Jetzt App öffnen</span></a></div>
+  <div class="how"><div class="tabs devices" role="group" aria-label="Gerät wählen"><button type="button" data-d="android">Android</button><button type="button" data-d="ios">iPhone</button><button type="button" data-d="pc">Computer</button></div>
+    <div class="steps"><div data-d="android"><p>Öffne die App in Chrome. Tippe auf die drei Punkte, dann auf „App installieren“ oder „Zum Startbildschirm hinzufügen“.</p><p>Die Android-App mit Wecker ist in der Testphase. Der Download kommt hierher.</p></div><div data-d="ios"><p>Öffne die App in Safari. Tippe auf Teilen, dann auf „Zum Home-Bildschirm“.</p></div><div data-d="pc"><p>Öffne die App in Chrome oder Edge und klicke in der Adressleiste auf das Installationssymbol.</p></div></div>
+    <div class="qr"><img src="img/qr.svg" alt="QR-Code zur App" width="280" height="280"><p><b>Mit dem Handy starten</b>QR-Code mit der Kamera scannen</p></div></div>
+</div></section>
+
+<section class="end" data-scene><img src="img/kaempfer.webp" alt="" width="1672" height="941" loading="lazy"><div class="wrap"><p class="claim">Rebuild.<br>Rise.<br>Return.</p></div></section>
 </main>
 <footer><div class="wrap"><img src="logo/Header.svg" alt="PROJECT COMEBACK" width="1080" height="304"><p>Die App ersetzt keine ärztliche Beratung. Übungsbilder und Übungsdaten: <a href="https://repdb.co">RepDB</a>. <span id="recht">Vorschau. Impressum und Datenschutzerklärung folgen.</span></p></div></footer>
 <script src="lenis.min.js"></script>
-<script src="seite.js?v=5"></script>
+<script src="seite.js?v=6"></script>
 </body>
 </html>

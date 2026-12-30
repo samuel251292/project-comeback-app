@@ -19,7 +19,9 @@ const calm=matchMedia('(prefers-reduced-motion: reduce)').matches,clamp=(v,a=0,b
 /** Weich los, weich an: 0 bis 1 zwischen a und b. */
 const ease=(x,a=0,b=1)=>{const k=clamp((x-a)/(b-a));return k*k*(3-2*k)};
 // Weiches Scrollen am Computer. Am Handy bleibt das gewohnte Scrollen des Geräts.
-if(!calm&&window.Lenis)new Lenis({autoRaf:true,anchors:true,lerp:.075,allowNestedScroll:true});
+const lenis=!calm&&window.Lenis?new Lenis({autoRaf:true,anchors:true,lerp:.075,allowNestedScroll:true}):null;
+/** Weich zu einer Stelle innerhalb eines Abschnitts, der beim Scrollen stehen bleibt. */
+function goTo(el,part){const y=el.getBoundingClientRect().top+scrollY+(el.offsetHeight-innerHeight)*part;lenis?lenis.scrollTo(y,{duration:1.3,easing:x=>ease(x)}):scrollTo({top:y,behavior:calm?'auto':'smooth'})}
 
 // ---- Tagesablauf ----
 const KIND={Aufstehen:'wake',Schlafen:'sleep',Training:'train',Abfahrt:'work',Dienst:'work','Zu Hause':'wake'},mins=t=>+t.slice(0,2)*60+ +t.slice(3);
@@ -32,14 +34,15 @@ const box=$('.day'),clock=$('.clock'),what=$('.what'),pin=$('.pin'),photos=$$('.
 // Zählwerk: jede Ziffer ist ein Streifen von 0 bis 9 und rollt auf kürzestem Weg zur nächsten
 const reel=`<i class="reel"><b>${[0,1,2,3,4,5,6,7,8,9,0].join('<br>')}</b></i>`;clock.innerHTML=reel+reel+'<i class="dot">:</i>'+reel+reel;
 const reels=$$('.reel b',clock),digits=e=>[...e.time.replace(':','')].map(Number),turn=(a,b,s)=>{let d=(b-a+10)%10;if(d>5)d-=10;return a+d*s};let now=[0,5,0,0,0];
-DAYS.forEach((d,n)=>{const b=document.createElement('button');b.type='button';b.textContent=d.tab;b.onclick=()=>pick(n);$('.tabs').append(b)});
+DAYS.forEach((d,n)=>{const b=document.createElement('button');b.type='button';b.textContent=d.tab;b.onclick=()=>pick(n);$('.day .tabs').append(b)});
 // Immer dieselben Balken, damit sie beim Dienstwechsel gleiten
 const bars=[['sleep',0],['sleep',1],['work',0],['train',0]].map(([k,m])=>{const i=document.createElement('i');i.className='b-'+k;$('.segs').append(i);return{i,k,m}});
 function pick(n,first){
-  const d=DAYS[n];if(!first&&!calm){from=[...now];fromAt=performance.now()}day=n;$$('.tabs button').forEach((b,i)=>b.setAttribute('aria-pressed',i===n));
+  const d=DAYS[n];if(!first&&!calm){from=[...now];fromAt=performance.now()}day=n;$$('.day .tabs button').forEach((b,i)=>b.setAttribute('aria-pressed',i===n));
   const at=h=>clamp((h*60-d.from)/(d.to-d.from))*100;
   for(const{i,k,m}of bars){const s=d[k][m];if(s){i.style.left=at(s[0])+'%';i.style.width=at(s[1])-at(s[0])+'%'}else i.style.width='0%'}
-  $('#liste').innerHTML=d.ev.map(e=>`<li>${e.next?'Am nächsten Tag, ':''}${e.time} Uhr: ${e.title}${e.sub?', '+e.sub.replace('&','&amp;'):''}</li>`).join('');
+  const all=$('.stations');all.innerHTML=d.ev.map((e,k)=>`<li><button type="button"><time>${e.time}</time><span>${e.title}${e.next&&!d.ev[k-1].next?'<small>am nächsten Tag</small>':''}</span></button></li>`).join('');
+  $$('button',all).forEach((b,k)=>b.onclick=()=>goTo(box,(k+.5)/d.ev.length));
   what.innerHTML=d.ev.map(e=>`<div><strong${e.kind==='train'?' class="hot"':''}>${e.title}</strong><span>${(e.next?'Am nächsten Tag. ':'')+e.sub.replace('&','&amp;')}</span></div>`).join('');
   pos=Math.min(pos,d.ev.length-1);springs.delete(box);springs.set(box,{x:pos,v:0});drawDay();wake();
 }
@@ -51,7 +54,7 @@ function drawDay(){
   const s=from?ease((performance.now()-fromAt)/SWITCH):1;if(s<1)goal=goal.map((g,k)=>k<4?turn(from[k],((g%10)+10)%10,s):from[k]+(g-from[k])*s);else from=null;
   now=goal;reels.forEach((r,k)=>r.style.transform=`translateY(${-(((goal[k]%10)+10)%10)/11*100}%)`);pin.style.left=goal[4]+'%';
   [...what.children].forEach((w,k)=>{const d=k-pos,o=1-ease(Math.abs(d),0,.62);w.style.opacity=o;w.style.visibility=o>.001?'visible':'hidden';w.style.transform=calm?'none':`translateY(${clamp(d,-1,1)*44}px)`});
-  const m=n===e?0:ease(f);
+  const m=n===e?0:ease(f),near=Math.round(pos);$$('.stations li').forEach((l,k)=>{l.classList.toggle('on',k===near);k===near?l.firstChild.setAttribute('aria-current','time'):l.firstChild.removeAttribute('aria-current')});
   for(const h of photos){const k=h.dataset.k,o=(e.kind===k?1-m:0)+(n.kind===k?m:0);h.style.opacity=o;h.style.transform=calm?'none':`scale(${1.08-.08*o})`}
   clock.style.color=`color-mix(in srgb,#ff5b16 ${(((e.kind==='train'?1-m:0)+(n.kind==='train'?m:0))*100).toFixed(1)}%,#fafafa)`;
 }
@@ -75,7 +78,7 @@ strip.addEventListener('click',e=>{if(drag?.moved>6){e.stopPropagation();e.preve
 
 // ---- Alles, was am Scrollen hängt ----
 // Jeder Wert hängt an einer gedämpften Feder: Sie läuft sanft los und sanft aus und schwingt nicht über.
-const scenes=$$('[data-scene]'),tells=$$('.tells article'),screens=$$('.pin-phone img'),phone=$('.pin-phone .phone'),head=$('#kopf');
+const scenes=$$('[data-scene]'),app=$('.app'),accs=$$('.acc'),screens=$$('.app .phone img'),phone=$('.app .phone'),wide=matchMedia('(min-width:900px) and (min-height:620px)'),menu=$$('header nav a').map(a=>[a,$(a.hash)]);let step=0;
 let dt=16,moving=false;
 function spring(key,goal,speed,lag=0){let s=springs.get(key);if(!s||calm){s={x:goal,v:0};springs.set(key,s);return goal}
   const h=dt/1000;if(lag){const end=goal;s.g=(s.g??s.x)+(goal-(s.g??s.x))*(1-Math.exp(-h/lag));if(Math.abs(end-s.g)<.0003)s.g=end;else moving=true;goal=s.g}
@@ -85,18 +88,25 @@ function spring(key,goal,speed,lag=0){let s=springs.get(key);if(!s||calm){s={x:g
 const stop=(x,last)=>clamp(Math.round(x),0,last);
 function frame(){
   const H=innerHeight;moving=!!from;
-  head.classList.toggle('solid',scrollY>H*.7);
   for(const s of scenes){const r=s.getBoundingClientRect(),far=r.bottom<-H||r.top>2*H;
     if(s===box){const last=DAYS[day].ev.length-1,g=stop(clamp(-r.top/(r.height-H))*(last+1)-.5,last);if(far)springs.set(s,{x:g,v:0});pos=spring(s,g,6.2,.2);if(!far)drawDay()}
     else if(far)continue;
     else if(s.classList.contains('say')){const q=spring(s,clamp((H*.9-r.top)/(r.height*.75+H*.1)),7)*(spans.length+3);spans.forEach((w,i)=>w.style.opacity=calm?1:.2+.8*ease((q-i)/3))}
     else if(!calm)s.style.setProperty('--p',spring(s,clamp(s.classList.contains('hero')?-r.top/H:(H-r.top)/(r.height+H)),8).toFixed(4))}
-  if(phone.offsetParent){const a=tells[0].getBoundingClientRect(),k=spring('app',stop((H/2-a.top-a.height/2)/a.height,tells.length-1),6.2,.2);
-    screens.forEach((m,n)=>m.style.transform=`translateY(${(n-k)*100}%)`);
-    if(!calm)phone.style.transform=`rotateY(${-10*Math.cos(Math.PI*k)}deg) rotateX(${3*Math.sin(Math.PI*k)}deg)`}
+  const a=app.getBoundingClientRect();if(wide.matches&&a.top<H&&a.bottom>0)open(stop(clamp(-a.top/(a.height-H))*accs.length-.5,accs.length-1));
+  const k=spring('app',step,6.2,.2);screens.forEach((m,n)=>m.style.transform=`translateY(${(n-k)*100}%)`);
+  if(!calm)phone.style.transform=`rotateY(${-11*Math.cos(Math.PI*k)}deg) rotateX(${3*Math.sin(Math.PI*k)}deg)`;
+  let here=menu[0][0];for(const[l,s]of menu)if(s.getBoundingClientRect().top<H*.45)here=l;menu.forEach(([l])=>l.classList.toggle('here',l===here));
 }
+function open(n){step=n;accs.forEach((x,i)=>{const o=i===n;if(x.classList.contains('open')!==o){x.classList.toggle('open',o);$('button',x).setAttribute('aria-expanded',o);$('.acc-body',x).inert=!o}})}
+const choose=n=>{if(wide.matches)goTo(app,(n+.5)/accs.length);else{open(n);wake()}};
+accs.forEach((x,n)=>$('button',x).onclick=()=>choose(n));
+$$('.quick [data-open]').forEach(l=>l.addEventListener('click',e=>{const n=+l.dataset.open;if(wide.matches){e.preventDefault();e.stopPropagation();goTo(app,(n+.5)/accs.length)}else{open(n);wake()}}));
+// Anleitung passend zum Gerät
+const device=/android/i.test(navigator.userAgent)?'android':/iphone|ipad/i.test(navigator.userAgent)?'ios':'pc',how=d=>$$('.how [data-d]').forEach(x=>x.matches('button')?x.setAttribute('aria-pressed',x.dataset.d===d):x.classList.toggle('on',x.dataset.d===d));
+$$('.devices button').forEach(b=>b.onclick=()=>how(b.dataset.d));how(device);
 let on=false,then=0;
 function loop(t){dt=Math.min(50,t-then||16);then=t;frame();if(moving)requestAnimationFrame(loop);else on=false}
 function wake(){if(!on){on=true;then=performance.now()-16;requestAnimationFrame(loop)}}
 addEventListener('scroll',wake,{passive:true});addEventListener('resize',wake);
-pick(1,true);frame();
+open(0);pick(1,true);frame();
