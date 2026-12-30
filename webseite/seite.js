@@ -16,8 +16,10 @@ const DAYS=[
 const MOVES=[['bodyweight-squat','Kniebeuge'],['push-up','Liegestütz'],['jumping-jacks','Hampelmann'],['pull-up','Klimmzug'],['mountain-climbers','Bergsteiger'],['single-arm-db-row','Einarmiges Rudern'],['bicycle-crunch','Fahrrad-Crunch'],['kettlebell-sumo-deadlift','Sumo-Kreuzheben'],['dead-bug','Dead Bug'],['bird-dog','Bird Dog']];
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const calm=matchMedia('(prefers-reduced-motion: reduce)').matches,clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
+/** Weich los, weich an: 0 bis 1 zwischen a und b, ohne Knick an beiden Enden. */
+const ease=(x,a=0,b=1)=>{const k=clamp((x-a)/(b-a));return k*k*k*(k*(k*6-15)+10)};
 // Weiches Scrollen am Computer. Am Handy bleibt das gewohnte Scrollen des Geräts.
-if(!calm&&window.Lenis)new Lenis({autoRaf:true,anchors:{offset:-70},lerp:.11,allowNestedScroll:true});
+if(!calm&&window.Lenis)new Lenis({autoRaf:true,anchors:{offset:-70},lerp:.075,allowNestedScroll:true});
 
 // ---- Tagesablauf ----
 const KIND={Aufstehen:'wake',Schlafen:'sleep',Training:'train',Abfahrt:'work',Dienst:'work','Zu Hause':'wake'},mins=t=>+t.slice(0,2)*60+ +t.slice(3);
@@ -25,24 +27,33 @@ for(const d of DAYS){let add=0;d.ev=[];for(const p of d.plan){if(!p){add=1440;co
   d.from=d.ev[0].t-60;d.to=d.ev.at(-1).t+60}
 // Balken über Mitternacht hinaus: Dienst bis 07:00, Heimfahrt, Schlaf bis 16:15
 Object.assign(DAYS[3],{work:[[18.5,31.5]],sleep:[[0,8],[31.75,40.25]]});
-let day=1,seen=-1,p=0;
-const box=$('.day'),clock=$('.clock'),what=$('.what'),pin=$('.pin'),photos=$$('.photos [data-k]');
+let day=1,p=0,shown=0,shift=0,shiftAt=-1e9;
+const box=$('.day'),clock=$('.clock'),what=$('.what'),pin=$('.pin'),photos=$$('.photos [data-k]'),SWITCH=900;
+// Jede Ziffer hat ihren festen Platz, sonst zittert die Uhr beim Laufen
+clock.innerHTML='<i>0</i><i>5</i><i class="dot">:</i><i>0</i><i>0</i>';const digits=[...clock.children];
 DAYS.forEach((d,n)=>{const b=document.createElement('button');b.type='button';b.textContent=d.tab;b.onclick=()=>pick(n);$('.tabs').append(b)});
-function pick(n){
-  day=n;seen=-1;const d=DAYS[n];$$('.tabs button').forEach((b,i)=>b.setAttribute('aria-pressed',i===n));
+// Immer dieselben Balken, damit sie beim Dienstwechsel gleiten
+const bars=[['sleep',0],['sleep',1],['work',0],['train',0]].map(([k,m])=>{const i=document.createElement('i');i.className='b-'+k;$('.segs').append(i);return{i,k,m}});
+function pick(n,first){
+  const d=DAYS[n],before=shown;day=n;$$('.tabs button').forEach((b,i)=>b.setAttribute('aria-pressed',i===n));
   const pos=h=>clamp((h*60-d.from)/(d.to-d.from))*100;
-  $('.segs').innerHTML=['sleep','work','train'].flatMap(k=>d[k].map(([a,b])=>`<i class="b-${k}" style="left:${pos(a)}%;width:${pos(b)-pos(a)}%"></i>`)).join('');
+  for(const{i,k,m}of bars){const s=d[k][m];if(s){i.style.left=pos(s[0])+'%';i.style.width=pos(s[1])-pos(s[0])+'%'}else i.style.width='0%'}
   $('#liste').innerHTML=d.ev.map(e=>`<li>${e.next?'Am nächsten Tag, ':''}${e.time} Uhr: ${e.title}${e.sub?', '+e.sub.replace('&','&amp;'):''}</li>`).join('');
-  drawDay();
+  what.innerHTML=d.ev.map(e=>`<div><strong${e.kind==='train'?' class="hot"':''}>${e.title}</strong><span>${(e.next?'Am nächsten Tag. ':'')+e.sub.replace('&','&amp;')}</span></div>`).join('');
+  drawDay();if(!first&&!calm){shift=before-shown;shiftAt=performance.now();wake()}
 }
-/** Jeder Punkt des Tages bekommt gleich viel Scrollweg, dazwischen läuft die Uhr. */
+/** Jeder Punkt des Tages: erst stehen lassen, dann läuft die Uhr weich zum nächsten, Text und Bild blenden dabei über. */
 function drawDay(){
-  const {ev,from,to}=DAYS[day],x=clamp(p*1.06-.02)*(ev.length-.35),i=Math.min(ev.length-1,Math.floor(x)),e=ev[i],n=ev[i+1],run=n?clamp((x-i-.45)/.55):0;
-  const t=Math.round((e.t+(n?(n.t-e.t)*run:0))/5)*5%1440;
-  clock.textContent=String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
-  pin.style.left=(e.t+(n?(n.t-e.t)*run:0)-from)/(to-from)*100+'%';
-  if(i!==seen){seen=i;$('strong',what).textContent=e.title;$('span',what).textContent=(e.next?'Am nächsten Tag. ':'')+e.sub;photos.forEach(f=>f.classList.toggle('on',f.dataset.k===e.kind));box.dataset.kind=e.kind;
-    if(!calm)what.animate([{transform:'translateX(28px)',opacity:0},{transform:'none',opacity:1}],{duration:320,easing:'cubic-bezier(.2,.7,.2,1)'})}
+  const {ev,from,to}=DAYS[day],last=ev.length-1,x=clamp(p*1.04-.02)*(last+.3),i=Math.min(last,Math.floor(x)),f=x-i,e=ev[i],n=ev[i+1];
+  const go=n?ease(f,.22,.92):0,m=e.t+(n?(n.t-e.t)*go:0);shown=m;
+  const s=1-ease((performance.now()-shiftAt)/SWITCH),t=((Math.round(m+shift*s)%1440)+1440)%1440;
+  const text=String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');digits.forEach((g,k)=>{if(g.textContent!==text[k])g.textContent=text[k]});
+  pin.style.left=(m-from)/(to-from)*100+'%';
+  const out=n?ease(f,.2,.52):0,into=n?ease(f,.6,.94):0;
+  [...what.children].forEach((w,k)=>{const o=k===i?1-out:k===i+1?into:0;w.style.opacity=o;w.style.visibility=o?'visible':'hidden';w.style.transform=calm?'none':`translateX(${k===i?-34*out:34*(1-into)}px)`});
+  const mix=n?ease(f,.24,.9):0;
+  for(const h of photos){const k=h.dataset.k,o=(e.kind===k?1-mix:0)+(n&&n.kind===k?mix:0);h.style.opacity=o;h.style.transform=calm?'none':`scale(${1.1-.1*o})`}
+  const hot=(e.kind==='train'?1-mix:0)+(n?.kind==='train'?mix:0);clock.style.color=`color-mix(in srgb,#ff5b16 ${(hot*100).toFixed(1)}%,#fafafa)`;
 }
 
 // ---- Satz, der beim Scrollen hell wird ----
@@ -55,7 +66,7 @@ let running=null;
 function reps(b){
   if(running){clearInterval(running.id);running.b.classList.remove('two','go');$('.count',running.b).textContent='';if(running.b===b){running=null;return}}
   let n=0;b.classList.add('go');const step=()=>{n++;b.classList.toggle('two',n%2===1);if(n%2)$('.count',b).textContent=(n+1)/2;if(n>=10){clearInterval(running.id);const c=$('.count',b);setTimeout(()=>{if(!running){b.classList.remove('go');c.textContent=''}},700);running=null}};
-  running={b,id:setInterval(step,620)};step();
+  running={b,id:setInterval(step,820)};step();
 }
 // Mit der Maus ziehen
 let drag=null;strip.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')drag={x:e.clientX,s:strip.scrollLeft,moved:0}});
@@ -63,18 +74,25 @@ addEventListener('pointermove',e=>{if(!drag)return;const d=e.clientX-drag.x;drag
 strip.addEventListener('click',e=>{if(drag?.moved>6){e.stopPropagation();e.preventDefault()}},true);strip.addEventListener('dragstart',e=>e.preventDefault());
 
 // ---- Alles, was am Scrollen hängt ----
-const scenes=$$('[data-scene]'),tells=$$('.tells article'),screens=$$('.pin-phone img'),phone=$('.pin-phone .phone'),head=$('#kopf');
+// Jeder Wert gleitet seinem Ziel nach. So gibt es auch bei schnellem Scrollen keinen Sprung.
+const scenes=$$('[data-scene]'),tells=$$('.tells article'),screens=$$('.pin-phone img'),phone=$('.pin-phone .phone'),head=$('#kopf'),soft=new Map(),TAU=150;
+let dt=16,moving=false;
+function glide(key,goal){const old=soft.get(key);if(old===undefined||calm){soft.set(key,goal);return goal}
+  let v=old+(goal-old)*(1-Math.exp(-dt/TAU));if(Math.abs(goal-v)<.00015)v=goal;else moving=true;soft.set(key,v);return v}
 function frame(){
-  const H=innerHeight;
+  const H=innerHeight;moving=performance.now()-shiftAt<SWITCH;
   head.classList.toggle('solid',scrollY>H*.7);
-  for(const s of scenes){const r=s.getBoundingClientRect();if(r.bottom<-50||r.top>H+50)continue;
-    if(s===box){p=clamp(-r.top/(r.height-H));drawDay()}
-    else if(s.classList.contains('say')){const q=clamp((H*.85-r.top)/(r.height*.72+H*.12))*spans.length;spans.forEach((w,i)=>w.style.opacity=calm?1:clamp(q-i,.22,1))}
-    else if(!calm)s.style.setProperty('--p',clamp(s.classList.contains('hero')?-r.top/H:(H-r.top)/(r.height+H)).toFixed(4))}
-  if(phone.offsetParent){let best=0,min=1e9;tells.forEach((a,i)=>{const r=a.getBoundingClientRect(),d=Math.abs(r.top+r.height/2-H/2);if(d<min){min=d;best=i}});
-    screens.forEach((m,i)=>m.className=i===best?'on':i<best?'past':'');
-    if(!calm){const r=tells[best].getBoundingClientRect(),k=clamp((r.top+r.height/2-H/2)/H,-1,1);phone.style.transform=`rotateY(${-9+k*16}deg) rotateX(${k*7}deg)`}}
+  for(const s of scenes){const r=s.getBoundingClientRect(),far=r.bottom<-H||r.top>2*H;
+    if(s===box){const g=clamp(-r.top/(r.height-H));if(far)soft.set(s,g);p=glide(s,g);if(!far)drawDay()}
+    else if(far)continue;
+    else if(s.classList.contains('say')){const q=glide(s,clamp((H*.9-r.top)/(r.height*.75+H*.1)))*(spans.length+3);spans.forEach((w,i)=>w.style.opacity=calm?1:.2+.8*ease((q-i)/3))}
+    else if(!calm)s.style.setProperty('--p',glide(s,clamp(s.classList.contains('hero')?-r.top/H:(H-r.top)/(r.height+H))).toFixed(4))}
+  if(phone.offsetParent){const a=tells[0].getBoundingClientRect(),c=glide('app',clamp((H/2-a.top-a.height/2)/a.height,0,tells.length-1)),i=Math.floor(c),k=i+ease(c-i,.2,.8);
+    screens.forEach((m,n)=>m.style.transform=`translateY(${(n-k)*100}%)`);
+    if(!calm)phone.style.transform=`rotateY(${-10*Math.cos(Math.PI*k)}deg) rotateX(${3*Math.sin(Math.PI*k)}deg)`}
 }
-let wait=false;const ask=()=>{if(!wait){wait=true;requestAnimationFrame(()=>{wait=false;frame()})}};
-addEventListener('scroll',ask,{passive:true});addEventListener('resize',ask);
-pick(1);frame();
+let on=false,then=0;
+function loop(t){dt=Math.min(50,t-then||16);then=t;frame();if(moving)requestAnimationFrame(loop);else on=false}
+function wake(){if(!on){on=true;then=performance.now()-16;requestAnimationFrame(loop)}}
+addEventListener('scroll',wake,{passive:true});addEventListener('resize',wake);
+pick(1,true);frame();
