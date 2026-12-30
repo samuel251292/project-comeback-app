@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="de-AT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>PROJECT COMEBACK – Training, Essen und Schlaf rund um deinen Dienst</title>
+<meta name="description" content="Die Fitness-App für Menschen mit wechselnden Diensten und für alle, die wieder anfangen. Training, Mahlzeiten und Schlaf richten sich jeden Tag nach deinem Dienstplan.">
+<meta name="robots" content="noindex"><!-- entfernen, sobald Impressum und Datenschutzerklärung stehen -->
+<meta name="theme-color" content="#090a0c">
+<meta property="og:title" content="PROJECT COMEBACK">
+<meta property="og:description" content="Training, Essen und Schlaf rund um deinen Dienst.">
+<meta property="og:type" content="website">
+<link rel="icon" href="logo/favicon.ico" sizes="48x48">
+<link rel="icon" href="logo/Favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="logo/App-180.png">
+<link rel="preload" href="fonts/BarlowCondensed-BoldItalic.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:"Barlow Condensed";src:url(fonts/BarlowCondensed-BoldItalic.woff2) format("woff2");font-weight:700;font-style:italic;font-display:swap}
+@font-face{font-family:Inter;src:url(fonts/inter-latin-wght-normal.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{color-scheme:dark;--bg:#090a0c;--bg-2:#101114;--card:#1b1d21;--line:rgba(255,255,255,.12);--accent:#ff5b16;--accent-2:#ff823d;--on-accent:#090a0c;--text:#fafafa;--text-2:#a9a9b2;--night:#7895d8;--focus:#ffd1a8;--head:"Barlow Condensed","Arial Narrow",sans-serif;--body:Inter,system-ui,sans-serif;--side:clamp(20px,5vw,72px);--max:1240px;--gap:clamp(72px,11vw,150px)}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:84px;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:400 1.0625rem/1.6 var(--body);overflow-wrap:break-word}
+h1,h2,h3,p,ul,ol,dl,dd,figure{margin:0;padding:0}ul,ol{list-style:none}img{display:block;max-width:100%;height:auto}a{color:inherit}
+h1,h2,h3{font-family:var(--head);font-weight:700;font-style:italic;line-height:1;text-wrap:balance}
+h1{font-size:clamp(3rem,8.2vw,6.5rem);line-height:.94}h2{font-size:clamp(2.25rem,5vw,4rem)}h3{font-size:clamp(1.5rem,2.4vw,1.875rem);line-height:1.08}
+p{text-wrap:pretty}.muted{color:var(--text-2)}
+:focus-visible{outline:3px solid var(--focus);outline-offset:3px;border-radius:6px}
+.wrap{width:min(100%,calc(var(--max) + 2*var(--side)));margin:auto;padding-inline:max(var(--side),env(safe-area-inset-left)) max(var(--side),env(safe-area-inset-right))}
+section{padding-block:calc(var(--gap)/2)}
+.skip{position:absolute;left:-999px}.skip:focus{left:12px;top:12px;z-index:9;padding:12px 16px;background:var(--accent);color:var(--on-accent)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:54px;padding:12px 26px;border-radius:999px;font-weight:650;text-decoration:none;transition:background-color .17s,border-color .17s}
+.btn.main{background:var(--accent);color:var(--on-accent)}.btn.main:hover{background:var(--accent-2)}
+.btn.line{border:1px solid rgba(255,255,255,.3)}.btn.line:hover{border-color:var(--text);background:rgba(255,255,255,.06)}
+.btns{display:flex;flex-wrap:wrap;gap:12px}
+
+header{position:sticky;top:0;z-index:5;background:rgba(9,10,12,.94);border-bottom:1px solid var(--line)}
+header .wrap{display:flex;align-items:center;gap:32px;min-height:72px}header .brand{margin-right:auto}header img{width:clamp(136px,14vw,172px)}
+header nav{display:none;gap:28px;font-size:.9375rem}header nav a{padding:12px 0;text-decoration:none;color:var(--text-2)}header nav a:hover{color:var(--text)}
+header .btn{min-height:44px;padding:8px 20px;font-size:.9375rem;white-space:nowrap}
+
+.hero{position:relative;padding:0;overflow:hidden;isolation:isolate}
+.hero picture{display:block}.hero picture img{width:100%;height:min(54vh,460px);object-fit:cover;object-position:72% 12%}
+.hero picture::after{content:"";position:absolute;inset:0;z-index:0;background:linear-gradient(to bottom,transparent 22%,var(--bg) 58%)}
+.hero .wrap{position:relative;z-index:1;margin-top:-110px;padding-bottom:calc(var(--gap)/2)}
+.hero p{max-width:33rem;margin:22px 0 30px;font-size:clamp(1.0625rem,1.5vw,1.25rem);color:#d2d2d8}
+.claim{font:italic 700 1.375rem/1 var(--head);color:var(--accent-2)}.hero .claim{margin:0 0 14px}
+
+.lead{display:grid;gap:18px;max-width:46rem;margin-bottom:clamp(28px,4vw,48px)}.lead p{color:var(--text-2);font-size:1.125rem}
+.tabs{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:28px}
+.tabs button{min-height:52px;padding:8px 14px;border:1px solid var(--line);border-radius:14px;background:var(--bg-2);color:var(--text);font:600 1rem var(--body);cursor:pointer;transition:border-color .17s,background-color .17s}
+.tabs button:hover{border-color:rgba(255,255,255,.4)}.tabs button[aria-selected=true]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.band{position:relative;height:56px;border-radius:14px;overflow:hidden;background:var(--card)}.band i{position:absolute;inset-block:0;left:0;width:100%;transform-origin:left;transition:transform .55s cubic-bezier(.2,.7,.2,1)}
+.b-sleep{background:#34456f}.b-work{background:#4a4d57}.b-train{background:var(--accent)}
+.hours{display:flex;justify-content:space-between;margin-top:8px;font-size:.8125rem;color:var(--text-2);font-variant-numeric:tabular-nums}
+.key{display:flex;flex-wrap:wrap;gap:6px 22px;margin:16px 0 30px;font-size:.9375rem;color:var(--text-2)}.key span{display:inline-flex;align-items:center;gap:8px}.key i{width:14px;height:14px;border-radius:4px}
+.plan{display:grid;gap:clamp(24px,4vw,64px)}.plan ol{border-top:1px solid var(--line)}
+.plan li{display:grid;grid-template-columns:4.4rem 1fr;gap:4px 12px;align-items:baseline;padding:11px 0;border-bottom:1px solid var(--line)}
+.plan time{font:italic 700 1.375rem/1 var(--head)}.plan small{grid-column:2;font-size:.9375rem;color:var(--text-2)}
+.plan li.train b,.plan li.train time{color:var(--accent-2)}.plan li.day{display:block;padding:18px 0 8px;font-weight:650}
+.why{align-self:start}.why h3{margin-bottom:12px}.why p+p{margin-top:14px}.why p{color:var(--text-2)}@media(max-width:699px){.why{order:-1}}
+
+.feature{display:grid;gap:32px;align-items:center;padding-block:clamp(36px,6vw,80px)}.feature+.feature{border-top:1px solid var(--line)}
+.feature .text{display:grid;gap:18px;max-width:34rem}.feature p{color:var(--text-2)}
+.list{display:grid;gap:0;border-top:1px solid var(--line)}.list li{padding:12px 0;border-bottom:1px solid var(--line)}
+.phone{width:min(74vw,312px);margin-inline:auto;padding:9px;border-radius:44px;background:#1f2127;border:1px solid rgba(255,255,255,.2);box-shadow:0 30px 60px rgba(0,0,0,.5)}.phone img{border-radius:35px}
+
+.private{background:var(--accent);color:var(--on-accent)}.private .wrap{display:grid;gap:26px}.private p{max-width:38rem;font-size:1.125rem;font-weight:500}
+
+.steps{display:grid;gap:28px;counter-reset:s;margin-bottom:clamp(40px,6vw,72px)}.steps li{counter-increment:s;display:grid;gap:8px;padding-top:18px;border-top:3px solid var(--accent)}.steps li::before{content:counter(s);font:italic 700 2.5rem/1 var(--head);color:var(--accent-2)}.steps p{color:var(--text-2)}
+.get{display:grid;gap:20px}.get article{display:grid;align-content:start;gap:16px;padding:clamp(24px,3.4vw,40px);border-radius:24px;background:var(--bg-2);border:1px solid var(--line)}.get .now{background:var(--card);border-color:rgba(255,91,22,.55)}.get p,.get ol{color:var(--text-2)}
+.get ol{display:grid;gap:6px}.get dt{font-weight:650}.get dd{color:var(--text-2)}.get dl{display:grid;gap:4px 0}.get dd+dt{margin-top:10px}
+.state{justify-self:start;padding:5px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.3);font-size:.875rem;font-weight:600}.now .state{border-color:var(--accent-2);color:var(--accent-2)}
+
+.faq{max-width:52rem}.faq h2{margin-bottom:28px}details{border-top:1px solid var(--line)}details:last-of-type{border-bottom:1px solid var(--line)}
+summary{display:flex;justify-content:space-between;gap:20px;align-items:center;min-height:64px;padding:14px 0;font-weight:650;font-size:1.125rem;cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}
+summary::after{content:"";flex:none;width:11px;height:11px;margin-right:6px;border:solid var(--accent-2);border-width:0 2.5px 2.5px 0;transform:rotate(45deg);transition:transform .2s}details[open] summary::after{transform:rotate(225deg)}details p{padding:0 40px 22px 0;color:var(--text-2)}
+.end{display:grid;justify-items:start;gap:26px}.end h2{font-size:clamp(2.75rem,7.4vw,6rem)}
+footer{border-top:1px solid var(--line);padding-block:40px;font-size:.9375rem;color:var(--text-2)}footer .wrap{display:grid;gap:18px}footer img{width:150px}footer p{max-width:46rem}
+
+@media(min-width:700px){.tabs{grid-template-columns:repeat(4,1fr)}.steps{grid-template-columns:repeat(3,1fr)}.get{grid-template-columns:1.1fr 1fr}.plan{grid-template-columns:1.25fr 1fr}.why{position:sticky;top:110px}
+  .feature{grid-template-columns:1fr 1fr;gap:clamp(40px,7vw,110px)}.feature:nth-child(even) .phone{order:-1}.phone{width:min(100%,320px)}.private .wrap{grid-template-columns:1fr 1.1fr;align-items:center;gap:60px}}
+@media(min-width:900px){header nav{display:flex}
+  .hero picture{position:absolute;inset:0;z-index:-1}.hero picture img{height:100%;object-position:60% 18%}.hero picture::after{background:linear-gradient(90deg,var(--bg) 4%,rgba(9,10,12,.72) 38%,transparent 66%),linear-gradient(to top,var(--bg),transparent 24%)}
+  .hero .wrap{margin-top:0;padding-block:clamp(90px,13vh,150px);min-height:min(80vh,780px);display:grid;align-content:center}.hero h1{max-width:9.5em}}
+@media(max-width:380px){header .btn{padding:8px 14px}header .wrap{gap:12px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+</style>
+</head>
+<body>
+<a class="skip" href="#inhalt">Zum Inhalt</a>
+<header><div class="wrap">
+  <a class="brand" href="#inhalt" aria-label="PROJECT COMEBACK, nach oben"><img src="logo/Header.svg" alt="" width="1080" height="304"></a>
+  <nav aria-label="Seite"><a href="#dienst">Dein Tag</a><a href="#funktionen">Funktionen</a><a href="#start">App holen</a><a href="#fragen">Fragen</a></nav>
+  <a class="btn main" href="../">App öffnen</a>
+</div></header>
+<main id="inhalt">
+
+<section class="hero">
+  <picture><source media="(min-width:900px)" srcset="img/hero-1672.webp"><img src="img/hero-900.webp" alt="Sportler wickelt sich orange Bandagen um die Hände" width="900" height="507" fetchpriority="high"></picture>
+  <div class="wrap">
+    <p class="claim">Rebuild. Rise. Return.</p>
+    <h1>Dein Training richtet sich nach deinem Dienst.</h1>
+    <p>PROJECT COMEBACK plant Training, Essen und Schlaf jeden Tag neu. Für Menschen mit wechselnden Schichten und für alle, die nach einer Pause wieder anfangen.</p>
+    <div class="btns"><a class="btn main" href="../">Jetzt starten</a><a class="btn line" href="#start">App aufs Handy holen</a></div>
+  </div>
+</section>
+
+<section id="dienst"><div class="wrap">
+  <div class="lead"><h2>Ein Dienst ändert alles. Auch deinen Plan.</h2><p>Wähl einen Dienst und schau, was mit dem Tag passiert. Die Zeiten hat die App so berechnet, mit je 30 Minuten Fahrt.</p></div>
+  <div class="tabs" role="tablist" aria-label="Dienst wählen"></div>
+  <div id="tag" role="tabpanel" tabindex="0">
+    <div class="band" aria-hidden="true"></div>
+    <div class="hours" aria-hidden="true"><span>0</span><span>6</span><span>12</span><span>18</span><span>24 Uhr</span></div>
+    <div class="key" aria-hidden="true"><span><i class="b-sleep"></i>Schlaf</span><span><i class="b-work"></i>Dienst und Fahrt</span><span><i class="b-train"></i>Training</span></div>
+    <div class="plan"><ol></ol><div class="why"><h3></h3><p></p></div></div>
+  </div>
+</div></section>
+
+<section id="funktionen"><div class="wrap">
+  <div class="feature"><div class="text"><h2>Der Coach zählt mit.</h2><p>Du startest die Einheit und legst das Handy weg. Eine Stimme sagt die Übung an, zählt in Echtzeit und erinnert dich an die Technik.</p>
+    <ul class="list"><li>80 Übungen: Kraft, Ausdauer, Kampfsport, Beweglichkeit</li><li>Passend zu deinen Zielen, Geräten und dem, was du schonen willst</li><li>Nach wenig Schlaf wird die Einheit leichter oder fällt aus</li></ul></div>
+    <figure class="phone"><img src="img/training.webp" alt="Training in der App: Seilspringen, Runde 1 von 6, Countdown bei 15 Sekunden" width="640" height="1385" loading="lazy"></figure></div>
+  <div class="feature"><div class="text"><h2>Einmal einkaufen, eine Woche essen.</h2><p>Frühstück, Mittag und Abend sind geplant, im Dienst mit etwas zum Mitnehmen. Daraus entsteht deine Einkaufsliste mit genauen Mengen.</p>
+    <ul class="list"><li>Abhaken, und du siehst immer, was noch fehlt</li><li>Halal, vegetarisch, vegan und Unverträglichkeiten</li><li>Kein Schwein und kein Alkohol in den Rezepten</li></ul></div>
+    <figure class="phone"><img src="img/einkauf.webp" alt="Einkaufsliste in der App: noch 35 Produkte, geordnet nach Abteilung" width="640" height="1385" loading="lazy"></figure></div>
+  <div class="feature"><div class="text"><h2>Gebet und Ramadan gehören zum Plan.</h2><p>Auf Wunsch stehen die fünf Gebete im Tagesablauf und das Training liegt dazwischen. Im Ramadan stellt die App Essen, Schlaf und Training auf Suhoor und Iftar um.</p>
+    <ul class="list"><li>Gebetszeiten für deine Stadt berechnet</li><li>Training vor oder nach Iftar, einzelne Tage aussetzen</li><li>Ganz freiwillig: ohne Einschalten siehst du davon nichts</li></ul></div>
+    <figure class="phone"><img src="img/ramadan.webp" alt="Tagesplan im Ramadan mit Suhoor, Fajr, Zuhr und Asr" width="640" height="1385" loading="lazy"></figure></div>
+</div></section>
+
+<section class="private"><div class="wrap"><h2>Deine Daten bleiben auf deinem Gerät.</h2><p>Kein Konto, kein Passwort, keine Werbung. Gewicht, Schlaf und Training werden nicht übertragen, auch nicht an deinen Arbeitgeber. Du kannst alles jederzeit exportieren oder löschen.</p></div></section>
+
+<section id="start"><div class="wrap">
+  <div class="lead"><h2>In drei Schritten zurück.</h2></div>
+  <ol class="steps"><li><h3>App öffnen</h3><p>Sie läuft sofort im Browser, am Handy, Tablet und Computer.</p></li><li><h3>Profil anlegen</h3><p>Ziele, Geräte und Schlaf. Das ersetzt die Registrierung, eine E-Mail brauchst du nicht.</p></li><li><h3>Dienste eintragen</h3><p>Dein erster Tagesplan steht. Ändert sich ein Dienst, ändert sich der Plan mit.</p></li></ol>
+  <div class="get">
+    <article class="now"><span class="state">Jetzt verfügbar</span><h3>Web-App</h3><p>Direkt starten und wie eine App auf den Startbildschirm legen.</p>
+      <div class="btns"><a class="btn main" href="../">Profil anlegen</a></div>
+      <dl><dt>Android, in Chrome</dt><dd>Menü mit den drei Punkten, dann „App installieren“ oder „Zum Startbildschirm hinzufügen“.</dd><dt>iPhone, in Safari</dt><dd>Teilen, dann „Zum Home-Bildschirm“.</dd></dl></article>
+    <article id="android"><span class="state">In der Testphase</span><h3>Android-App mit Wecker</h3><p>Sie weckt dich zur Aufstehzeit aus deinem Plan, auch bei gesperrtem Handy. Vor dem Frühdienst klingelt sie von selbst früher. Den Ton wählst du aus deinen eigenen Dateien.</p><p>Wir testen sie gerade. Der Download kommt hierher.</p></article>
+  </div>
+</div></section>
+
+<section id="fragen"><div class="wrap"><div class="faq"><h2>Kurz gefragt</h2>
+  <details><summary>Für wen ist die App?</summary><p>Für Menschen im Schichtdienst und für alle, die nach einer Pause wieder mit Sport anfangen. Auch ohne Schichten plant sie rund um deine Arbeitszeiten.</p></details>
+  <details><summary>Brauche ich Geräte?</summary><p>Nein. Du gibst an, was du hast, zum Beispiel ein Springseil, einen Rucksack oder Hanteln. Ohne Geräte trainierst du mit dem eigenen Körpergewicht.</p></details>
+  <details><summary>Wie melde ich mich an?</summary><p>Du legst in der App ein Profil an. Es wird nur auf deinem Gerät gespeichert, darum gibt es weder E-Mail noch Passwort. Wechselst du das Gerät, nimmst du deine Daten mit der Exportdatei mit.</p></details>
+  <details><summary>Funktioniert sie ohne Internet?</summary><p>Ja. Nach dem ersten Öffnen läuft sie auch offline.</p></details>
+  <details><summary>Ersetzt die App einen Arzt?</summary><p>Nein. Sie stellt keine Diagnosen. Kläre den Wiedereinstieg nach Krankheit, Verletzung oder langer Pause vorher ärztlich ab und hör bei Schmerzen, Schwindel oder Atemnot sofort auf.</p></details>
+</div></div></section>
+
+<section><div class="wrap end"><h2>Fang mit dem nächsten freien Tag an.</h2><a class="btn main" href="../">Jetzt starten</a></div></section>
+</main>
+<footer><div class="wrap"><img src="logo/Header.svg" alt="PROJECT COMEBACK" width="1080" height="304"><p>Die App ersetzt keine ärztliche Beratung. Übungsdaten: <a href="https://repdb.co">RepDB</a>.</p><p id="recht">Vorschau. Impressum und Datenschutzerklärung folgen.</p></div></footer>
+<script>
+// Zeiten aus dem Planer der App (createPlanner, Beispielprofil, 11. Jänner 2027). [Uhrzeit, Titel, Zusatz, Art]
+const DAYS=[
+ {tab:'Frei',why:['Ein freier Tag beginnt mit Bewegung.','Das Training liegt am Vormittag, danach kommt das Frühstück. Abends geht es rechtzeitig ins Bett.'],
+  sleep:[[0,6],[21.5,24]],work:[],train:[[7,7.5]],
+  plan:[['06:00','Aufstehen'],['07:00','Training','Beweglichkeit und Rumpf','train'],['07:45','Frühstück','Kiwi & Kürbiskern'],['12:30','Mittagessen','Nudeln mit Tomaten-Linsen-Sauce'],['18:30','Abendessen','Linseneintopf'],['21:30','Schlafen']]},
+ {tab:'Frühdienst',why:['Eine Stunde früher auf, Training am Nachmittag.','Frühstück gibt es vor der Abfahrt, das Mittagessen zum Mitnehmen. Trainiert wird erst, wenn du wieder zu Hause bist.'],
+  sleep:[[0,5],[21.5,24]],work:[[5.5,14.5]],train:[[15.5,16]],
+  plan:[['05:00','Aufstehen'],['05:15','Frühstück','Kiwi & Kürbiskern'],['05:30','Abfahrt'],['06:00','Dienst','bis 14:00 Uhr'],['12:30','Mittagessen','Bohnen-Wrap, für unterwegs'],['15:30','Training','Beweglichkeit und Rumpf','train'],['18:30','Abendessen','Linseneintopf'],['21:30','Schlafen']]},
+ {tab:'Tagdienst',why:['Das Training wandert in den Abend.','Eine Stunde nach der Ankunft geht es los. So bleibt Zeit zum Durchatmen und genug Abstand zum Schlaf.'],
+  sleep:[[0,6],[21.5,24]],work:[[7.5,17]],train:[[18,18.5]],
+  plan:[['06:00','Aufstehen'],['06:30','Frühstück','Kiwi & Kürbiskern'],['07:30','Abfahrt'],['08:00','Dienst','bis 16:30 Uhr'],['12:30','Mittagessen','Bohnen-Wrap, für unterwegs'],['18:00','Training','Beweglichkeit und Rumpf','train'],['18:30','Abendessen','Linseneintopf'],['21:30','Schlafen']]},
+ {tab:'Nachtdienst',why:['Vor und nach der Nacht zählt Erholung.','Heute ist kein Training geplant. Du schläfst vorher länger, isst vor der Abfahrt und holst den Schlaf am nächsten Tag nach.'],
+  sleep:[[0,8]],work:[[18.5,24]],train:[],
+  plan:[['08:00','Aufstehen'],['08:30','Frühstück','Kiwi & Kürbiskern'],['12:30','Mittagessen','Nudeln mit Tomaten-Linsen-Sauce'],['17:15','Abendessen','Linseneintopf'],['18:30','Abfahrt'],['19:00','Dienst','bis 07:00 Uhr'],['23:00','Zwischenmahlzeit','für unterwegs'],null,['07:30','Zu Hause'],['07:45','Schlafen','Erholung nach dem Nachtdienst'],['16:15','Aufstehen']]}
+];
+const $=s=>document.querySelector(s),tabs=$('.tabs'),band=$('.band'),panel=$('#tag');
+// Immer gleich viele Balken, damit sie beim Umschalten wandern statt zu springen
+const bars=[['sleep',0],['sleep',1],['work',0],['train',0]].map(([k,n])=>{const i=document.createElement('i');i.className='b-'+k;band.append(i);return[i,k,n]});
+DAYS.forEach((d,n)=>{const b=document.createElement('button');b.type='button';b.role='tab';b.id='t'+n;b.textContent=d.tab;b.setAttribute('role','tab');b.setAttribute('aria-controls','tag');b.onclick=()=>show(n);tabs.append(b)});
+tabs.onkeydown=e=>{const s={ArrowRight:1,ArrowLeft:-1}[e.key];if(!s)return;e.preventDefault();const n=([...tabs.children].indexOf(document.activeElement)+s+DAYS.length)%DAYS.length;show(n);tabs.children[n].focus()};
+function show(n){
+  const d=DAYS[n];[...tabs.children].forEach((b,i)=>{b.setAttribute('aria-selected',i===n);b.tabIndex=i===n?0:-1});panel.setAttribute('aria-labelledby','t'+n);
+  for(const[i,k,m]of bars){const r=d[k][m]??[24,24];i.style.transform=`translateX(${r[0]/24*100}%) scaleX(${(r[1]-r[0])/24})`}
+  panel.querySelector('ol').innerHTML=d.plan.map(p=>p?`<li class="${p[3]??''}"><time>${p[0]}</time><b>${p[1]}</b>${p[2]?`<small>${p[2].replace('&','&amp;')}</small>`:''}</li>`:'<li class="day">Am nächsten Tag</li>').join('');
+  panel.querySelector('h3').textContent=d.why[0];panel.querySelector('.why p').textContent=d.why[1];
+}
+show(1);
+</script>
+</body>
+</html>
