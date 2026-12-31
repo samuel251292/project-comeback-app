@@ -36,7 +36,7 @@ export function timeline(planner, date, next, now, { details = false } = {}) {
     const mark = done ? icon('check', 20) : st === 'skipped' ? icon('minus', 20) : st === 'next' && ['training', 'short'].includes(i.kind) ? `<span class="play">${icon('play', 14)}</span>` : icon('arrow', 18);
     return `<li class="event ${st}">
       <button type="button" class="tick" data-a="toggle:${esc(date + '|' + i.id)}" aria-pressed="${done}" aria-label="${esc(i.title)} ${done ? 'wieder öffnen' : 'als erledigt markieren'}">${icon(itemIcon(i), 22)}</button>
-      ${btn(`<time>${i.time}</time><span class="event-main"><b>${esc(i.title)}</b>${details ? `<small>${all}</small>` : `${note ? `<small aria-hidden="true">${esc(note)}</small>` : ''}<span class="sr">${all}</span>`}</span>${i.pinned ? icon('pin', 16) : ''}${st === 'next' ? `<span class="count" data-count="${i.ms}">${countdown(i.ms, now)}</span>` : ''}${mark}`, openTask(i), 'event-btn')}
+      ${btn(`<time>${i.time}</time><span class="event-main"><b>${esc(i.title)}</b>${details ? `<small>${all}</small>` : `${note ? `<small aria-hidden="true">${esc(note)}</small>` : ''}<span class="sr">${all}</span>`}</span>${i.pinned ? icon('pin', 16) : ''}${st === 'next' && i.ms > now - 180 * MIN ? `<span class="count" data-count="${i.ms}">${countdown(i.ms, now)}</span>` : ''}${mark}`, openTask(i), 'event-btn')}
     </li>`;
   }).join('')}</ol>${mosqueNote(planner, items)}`;
 }

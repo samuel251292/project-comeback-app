@@ -179,19 +179,31 @@ export function createPlanner(state) {
 /** Schlafbeginn: Die Kennung trägt den Tag des Aufstehens, deshalb bleibt sie auch über Mitternacht dieselbe. */
 const isSleep = id => id.startsWith('sleep@');
 /**
- * Schlafbeginn verschieben. Es gilt der Tag, an dem die Uhrzeit am nächsten bei der bisherigen liegt:
- * 23:59 auf 00:30 landet am Folgetag, 00:30 auf 23:30 wieder am Vorabend.
+ * Schlafbeginn verschieben. Der Tag richtet sich nach der geplanten Nacht: Es gilt die Uhrzeit, die zwischen
+ * 10 Stunden vor und 14 Stunden nach dem geplanten Schlafbeginn liegt. So landet 00:30 am Folgetag und 23:30 am Vorabend,
+ * egal wo der Eintrag gerade steht. Mit `on` steht der Tag fest.
  */
-export function moveSleep(planner, item, time, extra = {}) {
+export function moveSleep(planner, item, time, extra = {}, on = null) {
   const { state, tz } = planner, days = [-1, 0, 1].map(n => addDays(item.date, n));
-  const date = days.reduce((best, d) => Math.abs(at(d, time, tz) - item.ms) < Math.abs(at(best, time, tz) - item.ms) ? d : best, item.date);
+  const bed = planner.sleepFor(item.id.slice(6)).bed, first = localParts(bed, tz).date;
+  const date = on ?? [-1, 0, 1].map(n => addDays(first, n)).find(d => inNight(at(d, time, tz), bed)) ?? item.date;
   const base = { status: null, pinned: true, time, title: item.title, sub: item.sub ?? '', kind: 'sleep', ...extra }, tasks = { ...state.tasks };
-  for (const d of new Set([...days, localParts(planner.sleepFor(item.id.slice(6)).bed, tz).date])) {
+  for (const d of new Set([...days, first, date])) {
     const day = { ...tasks[d] }; delete day[item.id];
     if (d === date) day[item.id] = base; else if (state.tasks[d]?.[item.id] || planner.dayPlan(d).some(i => i.id === item.id)) day[item.id] = { ...base, status: 'moved', pinned: false };
     tasks[d] = day;
   }
   return { tasks, date };
+}
+const inNight = (ms, bed) => ms >= bed - 600 * MIN && ms < bed + 840 * MIN;
+/** Ältere Versionen haben 00:30 an den Anfang des alten Tages gesetzt. Solche offenen Einträge wandern in die richtige Nacht. */
+export function healSleep(planner, now) {
+  const { date } = localParts(now, planner.tz);
+  for (const d of [addDays(date, -1), date, addDays(date, 1)]) {
+    const i = planner.dayPlan(d).find(x => isSleep(x.id) && x.pinned && !x.status && !inNight(x.ms, planner.sleepFor(x.id.slice(6)).bed));
+    if (i) return moveSleep(planner, i, i.time).tasks;
+  }
+  return null;
 }
 /** Alle Einträge zu diesem Schlaf entfernen, es gilt wieder die geplante Zeit. */
 export function resetSleep(planner, item) {

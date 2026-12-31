@@ -4,7 +4,7 @@ import { EVENT_TYPES, emptyState } from './data/defaults.js';
 import { sampleState } from './data/sampleProfile.js';
 import { recipeById } from './data/recipes.js';
 import { STAGE_ORDER } from './data/trainingProgram.js';
-import { createPlanner, freezeHistory, moveSleep, nextAction, resetSleep, sleptFrom } from './planning/scheduleEngine.js';
+import { createPlanner, freezeHistory, healSleep, moveSleep, nextAction, resetSleep, sleptFrom } from './planning/scheduleEngine.js';
 import { findAlternative, previewChange } from './planning/changePreview.js';
 import { mealChoice } from './planning/nutritionPlanner.js';
 import { createStore, browserAdapter } from './storage/store.js';
@@ -324,7 +324,7 @@ const actions = {
   task: key => { const i = findItem(key); if (i) { draft = { task: i }; const f = planner.fastFor(i.date); openSheet(taskSheet(i, state.mosque, f && { ...f, until: localParts(f.iftar, planner.tz).time })); } },
   'task-done': key => { const i = findItem(key); if (i.kind === 'training' && !state.logs[i.date]) { closeSheet(); return go('gym', { date: i.date, short: false }); } markDone(i); closeSheet(); render(); toast('Erledigt.'); },
   'task-skip': key => { const i = findItem(key); setTask(i.date, i.id, record(i, { status: 'skipped' })); closeSheet(); render(); toast('Übersprungen. Das ist in Ordnung.'); },
-  'sleep-now': key => { const i = findItem(key), { tasks } = moveSleep(planner, i, localParts(Date.now(), planner.tz).time, { status: 'done' }); patch({ tasks }); closeSheet(); render(); toast(`Gute Nacht. ${wakeText(i)}`); },
+  'sleep-now': key => { const i = findItem(key), { tasks } = moveSleep(planner, i, localParts(Date.now(), planner.tz).time, { status: 'done' }, today()); patch({ tasks }); closeSheet(); render(); toast(`Gute Nacht. ${wakeText(i)}`); },
   'task-reset': key => { const i = findItem(key); if (i.kind === 'sleep') patch({ tasks: resetSleep(planner, i) }); else setTask(i.date, i.id, null); closeSheet(); render(); },
   'meal-recipe': kind => { const { task } = draft, c = mealChoice(state, task.date, kind, task.togo); closeSheet(); c.recipe ? go('recipe', { fromShop: false, date: task.date, recipe: c.recipe, recipeMeal: kind, portion: c.portion }) : go('food', { date: task.date }); },
   recipe: arg => {
@@ -445,7 +445,7 @@ const submits = {
   'task-move': form => {
     const time = new FormData(form).get('time'), { task } = draft;
     if (!isTime(time)) return showError(form, 'Bitte eine Uhrzeit eintragen.');
-    if (time === task.time) return closeSheet();
+    if (time === task.time && task.kind !== 'sleep') return closeSheet();
     if (task.id.startsWith('sleep@')) {
       const { tasks, date } = moveSleep(planner, task, time); patch({ tasks }); closeSheet(); render();
       return toast(`Schlafbeginn: ${date === task.date ? '' : `${fmtDay(date)}, `}${time} Uhr. ${wakeText(task)}`);
@@ -574,7 +574,7 @@ function minute(force) {
 // ---- Start ----
 commit(state);
 lastToday = today();
-if (state.onboarded) freeze();
+if (state.onboarded) { freeze(); const tasks = healSleep(planner, Date.now()); if (tasks) patch({ tasks }); }
 initDialogs(() => $('#app'));
 if (session && !session.paused && !timer.isFinished(session)) { session = timer.pause(session, Date.now()); ui.pauseReason = 'Pausiert, weil du die App verlassen hast.'; }
 if (session) { ui.page = 'gym'; ui.date = session.date; ui.reps = timer.currentStep(session)?.goal ?? 0; }

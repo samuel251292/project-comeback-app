@@ -1,6 +1,6 @@
 // Offline-Betrieb: beim ersten Besuch alles speichern, danach Netz zuerst, sonst Kopie.
 // Die Dateiliste wird in tests/files.test.mjs gegen das Projekt geprüft.
-const CACHE = 'comeback-0.11.0';
+const CACHE = 'comeback-0.11.1';
 const FILES = [
   "./",
   "index.html",
@@ -190,10 +190,11 @@ const FILES = [
   "assets/fonts/BarlowCondensed-BoldItalic.woff2",
   "assets/fonts/inter-latin-wght-normal.woff2"
 ];
-self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
+self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('comeback-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
-  e.respondWith(fetch(e.request).then(r => { if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); } return r; }).catch(async () => (await caches.match(e.request)) ?? (e.request.mode === 'navigate' ? caches.match('index.html') : Response.error())));
+  // Immer beim Server nachfragen, ob es eine neuere Datei gibt. Sonst hält der Browser alte Dateien bis zu zehn Minuten fest.
+  e.respondWith((e.request.mode === 'navigate' ? fetch(e.request) : fetch(e.request, { cache: 'no-cache' })).then(r => { if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); } return r; }).catch(async () => (await caches.match(e.request)) ?? (e.request.mode === 'navigate' ? caches.match('index.html') : Response.error())));
 });
 self.addEventListener('notificationclick', e => { e.notification.close(); e.waitUntil(self.clients.matchAll({ type: 'window' }).then(w => w[0] ? w[0].focus() : self.clients.openWindow('./index.html'))); });
