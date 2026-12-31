@@ -3,7 +3,7 @@ import { emptyState, SCHEMA_VERSION } from '../data/defaults.js';
 import { validateState } from './schema.js';
 import { migrateLegacy } from './migration.js';
 
-export const KEYS = { state: 'comeback:v3', legacy: 'comeback:jan27:v1', backup: 'comeback:backup', session: 'comeback:session' };
+export const KEYS = { state: 'comeback:v3', legacy: 'comeback:jan27:v1', backup: 'comeback:backup', session: 'comeback:session', account: 'comeback:account' };
 
 /** Speicher im Browser. Ist er gesperrt, läuft die App mit einem flüchtigen Speicher weiter. */
 export function browserAdapter() {
@@ -57,6 +57,9 @@ export function createStore(adapter) {
       try { data = JSON.parse(textValue); } catch { throw new Error('Die Datei ist kein gültiges JSON.'); }
       return validateState(data?.shifts && !data.version ? migrateLegacy(data) : data);
     },
+    /** Anmeldung und Stand der Sicherung im Konto. Nie Teil des Exports. */
+    readAccount() { try { return JSON.parse(adapter.read(KEYS.account)); } catch { return null; } },
+    writeAccount(a) { try { a ? adapter.write(KEYS.account, JSON.stringify(a)) : adapter.remove(KEYS.account); } catch { /* bleibt bis zum Schließen angemeldet */ } },
     wipe() { for (const k of Object.values(KEYS)) adapter.remove(k); },
     readSession() { try { return JSON.parse(adapter.read(KEYS.session)); } catch { return null; } },
     writeSession(s) { try { s ? adapter.write(KEYS.session, JSON.stringify(s)) : adapter.remove(KEYS.session); } catch { /* Timer läuft auch ohne Speicher */ } }

@@ -9,11 +9,14 @@ import { createPlanner, freezeHistory, healSleep, moveSleep, nextAction, resetSl
 import { findAlternative, previewChange } from './planning/changePreview.js';
 import { mealChoice } from './planning/nutritionPlanner.js';
 import { createStore, browserAdapter } from './storage/store.js';
+import { accountErrorText, createAccount, mailReturn, MIN_PASSWORD } from './integrations/account.js';
+import { createAccountSync } from './storage/accountSync.js';
+import { accountForm, accountView } from './ui/views/account.js';
 import { createMasjidbox, mosqueErrorText, mosqueSearchReady } from './integrations/masjidbox.js';
 import { withRamadanDates } from './planning/ramadanPlanner.js';
 import { CITIES, FROM_MOSQUE, prayersFor } from './planning/prayerPlanner.js';
 import { mosqueSheet, mosqueView } from './ui/views/mosque.js';
-import { cleanProfile, cleanEvent, cleanLocation } from './storage/schema.js';
+import { cleanProfile, cleanEvent, cleanLocation, validateState } from './storage/schema.js';
 import { remindersBetween, reminderText } from './reminders/reminders.js';
 import { createNotifier } from './reminders/notifier.js';
 import { clearAlarmSound, isNative, keepNativeScreenOn, onNative, openPhoneSettings, pickAlarmSound, saveNativeFile, setNativeAlarms, tryAlarm } from './native/bridge.js';
@@ -55,7 +58,36 @@ function commit(next) {
   planner = createPlanner(state);
   if (!store.save(state)) toast('Speichern nicht möglich. Bitte exportiere deine Daten.', { action: 'page:data', label: 'Öffnen' });
   if (isNative) { clearTimeout(phoneTimer); phoneTimer = setTimeout(updatePhone, 400); }
+  sync.schedule();
 }
+// ---- Konto (freiwillig) ----
+let accountMeta = store.readAccount(), accountBusy = false;
+const setAccountMeta = o => { accountMeta = o && { ...accountMeta, ...o }; store.writeAccount(accountMeta); };
+const account = createAccount({ meta: () => accountMeta, setMeta: setAccountMeta });
+const typing = () => $('#sheet').open || $('#ask').open || !!document.activeElement?.matches?.('input,select,textarea');
+const sync = createAccountSync({
+  account, meta: () => accountMeta, setMeta: setAccountMeta, getState: () => state,
+  busy: () => !!session || !!pending || ui.page === 'checkin' || typing(),
+  takeRemote: raw => {
+    const { state: next } = validateState(raw);
+    if (state.onboarded && !state.sample) store.backup(JSON.stringify(state), 'Vor dem Laden aus dem Konto');
+    setSession(null); commit({ ...next, onboarded: true, undo: null }); Object.assign(ui, { date: today(), multi: null });
+  },
+  changed: what => {
+    if (what === 'loaded') toast('Stand aus deinem Konto geladen.');
+    if (what === 'conflict' && ui.page !== 'account') toast('Im Konto liegt ein anderer Stand.', { action: 'page:account', label: 'Ansehen' });
+    if (what === 'gone') toast('Die Sicherung in deinem Konto wurde gelöscht.', { action: 'page:account', label: 'Ansehen' });
+    if (!typing() && (what === 'loaded' || ['account', 'profile'].includes(ui.page))) render();
+  }
+});
+/** Eine Aktion mit Verbindung zum Konto. Sperrt die Knöpfe und zeigt Fehler verständlich an. */
+async function withAccount(work, form = null) {
+  if (accountBusy) return;
+  accountBusy = true;
+  const send = form?.querySelector('.sheet-foot button'); if (send) send.disabled = true; else render();
+  try { await work(); } catch (e) { form?.isConnected ? showError(form, accountErrorText(e)) : toast(accountErrorText(e)); } finally { accountBusy = false; if (send) send.disabled = false; if (!typing()) render(); }
+}
+const accountInput = form => { const f = new FormData(form); return { email: (f.get('email') ?? '').trim(), password: f.get('password') ?? '' }; };
 /** Gibt der Android-App die kommenden Weckzeiten und Erinnerungen. Sie klingeln dann auch bei geschlossener App. */
 let phoneTimer = 0;
 function updatePhone() {
@@ -95,7 +127,7 @@ const wakeText = i => `Aufstehen bleibt um ${localParts(planner.sleepFor(i.id.sl
 function markDone(item) { setTask(item.date, item.id, record(item, { status: 'done' })); }
 
 // ---- Zeichnen ----
-const PARENT = { library: 'gym', recipe: 'food', shopping: 'food', calendar: 'home', checkin: 'home', result: 'home', locations: 'calendar', roster: 'calendar', reminders: 'profile', alarm: 'profile', data: 'profile', progress: 'profile', mosque: 'profile' };
+const PARENT = { library: 'gym', recipe: 'food', shopping: 'food', calendar: 'home', checkin: 'home', result: 'home', locations: 'calendar', roster: 'calendar', reminders: 'profile', alarm: 'profile', data: 'profile', account: 'profile', progress: 'profile', mosque: 'profile' };
 const TABS = [['home', 'home', 'Heute'], ['gym', 'dumbbell', 'Training'], ['food', 'apple', 'Ernährung'], ['profile', 'user', 'Profil']];
 let drawnPage = null;
 /** Hinweis während der Einheit, wenn ein Gebet bevorsteht. */
@@ -104,13 +136,13 @@ function prayerNote(now) {
   return p ? `${p.title} um ${localParts(p.ms, state.profile.timezone).time} Uhr. Die Einheit pausiert dann von selbst.${mosqueNote(planner, [{ kind: 'prayer', ...p }])}` : '';
 }
 function currentView(ctx) {
-  if (!state.onboarded) return ui.page === 'data' ? dataView(ctx) : welcomeView(ctx);
+  if (!state.onboarded) return ui.page === 'data' ? dataView(ctx) : ui.page === 'account' ? accountView(ctx) : welcomeView(ctx);
   if (session && (ui.page === 'gym' || ui.page === 'timer')) return timer.isFinished(session) ? finishView(ctx) : timerView(ctx);
-  return ({ home: homeView, calendar: calendarView, gym: trainingView, library: libraryView, food: foodView, recipe: recipeView, shopping: shoppingView, checkin: checkinView, result: checkinResult, profile: profileView, progress: progressView, reminders: remindersView, alarm: alarmView, data: dataView, locations: locationsView, roster: rosterView, mosque: mosqueView }[ui.page] ?? homeView)(ctx);
+  return ({ home: homeView, calendar: calendarView, gym: trainingView, library: libraryView, food: foodView, recipe: recipeView, shopping: shoppingView, checkin: checkinView, result: checkinResult, profile: profileView, progress: progressView, reminders: remindersView, alarm: alarmView, data: dataView, account: accountView, locations: locationsView, roster: rosterView, mosque: mosqueView }[ui.page] ?? homeView)(ctx);
 }
 function render() {
   const now = Date.now(), t = today(), active = !!session && ui.page === 'gym', running = active && !timer.isFinished(session);
-  const ctx = { planner, ui, now, today: t, session, store, notifier, next: nextAction(planner, now), prayer: prayerNote(now) };
+  const ctx = { planner, ui, now, today: t, session, store, notifier, next: nextAction(planner, now), prayer: prayerNote(now), account: { meta: accountMeta }, busyAccount: accountBusy };
   const inCalendar = ['calendar', 'locations', 'roster'].includes(ui.page), tab = inCalendar ? 'calendar' : TABS.some(x => x[0] === ui.page) ? ui.page : ['gym', 'food', 'profile', 'home', 'calendar'].find(x => PARENT[ui.page] === x) ?? 'home';
   const key = focusKey(), inDialog = !!document.activeElement?.closest?.('dialog');
   document.body.classList.toggle('focus-mode', running || !state.onboarded);
@@ -118,7 +150,7 @@ function render() {
   const unread = state.reminders.inbox.some(i => !i.read);
   $('#nav').innerHTML = TABS.map(([p, ic, label]) => btn(`${icon(ic, 26)}<span class="tab">${label}</span>${p === 'profile' && unread ? '<i class="unread"></i><span class="sr">, neue Hinweise</span>' : ''}`, 'page:' + p, '', p === tab ? 'aria-current="page"' : '')).join('');
   $('#tools').innerHTML = btn(icon('calendar', 26), 'page:calendar', 'icon-btn', `aria-label="Kalender" ${inCalendar ? 'aria-current="page"' : ''}`);
-  const back = PARENT[ui.page] && !running && state.onboarded ? btn(`${icon('left', 18)}<span>Zurück</span>`, 'page:' + (ui.page === 'recipe' && ui.fromShop ? 'shopping' : PARENT[ui.page]), 'back') : ui.page === 'data' && !state.onboarded ? btn(`${icon('left', 18)}<span>Zurück</span>`, 'page:home', 'back') : '';
+  const back = PARENT[ui.page] && !running && state.onboarded ? btn(`${icon('left', 18)}<span>Zurück</span>`, 'page:' + (ui.page === 'recipe' && ui.fromShop ? 'shopping' : PARENT[ui.page]), 'back') : ['data', 'account'].includes(ui.page) && !state.onboarded ? btn(`${icon('left', 18)}<span>Zurück</span>`, 'page:home', 'back') : '';
   const resume = session && !active && ui.page !== 'home' ? btn(`${icon('play', 20)}<span>Offenes Training fortsetzen</span>`, 'page:gym', 'btn secondary wide') : '';
   const app = $('#app');
   app.innerHTML = back + resume + currentView(ctx);
@@ -293,12 +325,14 @@ async function refreshMosque(asked = false) {
 }
 
 // ---- Daten ----
+/** Ein ganz anderer Stand auf diesem Gerät ersetzt die Sicherung im Konto nie ungefragt. */
+const newStart = () => { if (accountMeta?.on) setAccountMeta({ rev: null, hash: '', conflict: null }); };
 async function replaceState(next, text) {
   if (state.onboarded) {
     if (!await confirmDialog({ title: 'Vorhandene Daten ersetzen?', text: 'Dein aktueller Stand wird vorher automatisch gesichert.', yes: 'Ersetzen' })) return false;
     store.backup(JSON.stringify(state), 'Vor dem Ersetzen');
   }
-  setSession(null); commit(next); Object.assign(ui, { date: today(), multi: null });
+  newStart(); setSession(null); commit(next); Object.assign(ui, { date: today(), multi: null });
   go('home'); toast(text);
   return true;
 }
@@ -436,7 +470,7 @@ const actions = {
   'import-text': () => openSheet({ title: 'Gesicherten Text einfügen', submit: 'import-text', body: '<div class="field"><label for="imp">Kopierte Exportdaten</label><textarea id="imp" name="text" rows="8"></textarea></div><p class="form-error" role="alert" hidden></p>', footer: '<button class="btn primary"><span>Importieren</span></button>' }),
   restore: async () => { try { await replaceState({ ...store.restoreBackup(), onboarded: true }, 'Sicherung geladen.'); } catch (e) { toast('Diese Sicherung ist nicht lesbar: ' + esc(e.message)); } },
   'load-sample': () => replaceState(sampleState(), 'Beispielprofil geladen.'),
-  wipe: async () => { if (!await confirmDialog({ title: 'Alle Daten löschen?', text: 'Dienste, Profil, Check-ins, Trainings und Sicherungen werden endgültig von diesem Gerät gelöscht. Das lässt sich nicht rückgängig machen.', yes: 'Endgültig löschen', danger: true })) return; setSession(null); store.wipe(); state = emptyState(); planner = createPlanner(state); go('home'); toast('Alle Daten gelöscht.'); },
+  wipe: async () => { if (!await confirmDialog({ title: 'Alle Daten löschen?', text: 'Dienste, Profil, Check-ins, Trainings und Sicherungen werden endgültig von diesem Gerät gelöscht. Das lässt sich nicht rückgängig machen.' + (accountMeta?.on ? ' Die Sicherung in deinem Konto bleibt, du wirst hier abgemeldet.' : ''), yes: 'Endgültig löschen', danger: true })) return; setSession(null); if (accountMeta) account.logout(); store.wipe(); state = emptyState(); planner = createPlanner(state); go('home'); toast('Alle Daten gelöscht.'); },
   'mosque-open': async id => {
     const m = ui.mosques?.list?.find(x => x.id === id); if (!m) return;
     toast('Zeiten werden geladen …');
@@ -449,6 +483,14 @@ const actions = {
   'mosque-refresh': () => refreshMosque(true),
   'mosque-remove': async () => { if (await confirmDialog({ title: 'Moschee entfernen?', text: 'Danach rechnet die App die Gebetszeiten wieder selbst.', yes: 'Entfernen' })) propose('Moschee entfernt', { mosque: null }, { done: 'Moschee entfernt.' }); },
   'mosque-suggest': async () => { try { const url = await masjidbox.suggestLink(); openSheet({ title: 'Moschee eintragen', kind: 'center', body: `<p>Auf der Seite von Masjidbox kannst du eine fehlende Moschee vorschlagen. Es kann dauern, bis sie hier erscheint.</p><a class="btn primary" href="${esc(url)}" target="_blank" rel="noopener"><span>Zu Masjidbox</span>${icon('right', 20)}</a>` }); } catch (e) { toast(mosqueErrorText(e)); } },
+  'acc-form': kind => openSheet(accountForm(kind, $('#acc-mail')?.value || accountMeta?.email)),
+  'acc-allow': () => withAccount(async () => { await sync.allow(); if (accountMeta?.savedAt) toast('Deine Daten sind im Konto gesichert.'); }),
+  'acc-sync': () => withAccount(async () => { await sync.run(); if (!accountMeta?.error && !accountMeta?.conflict) toast('Alles gesichert.'); }),
+  'acc-remote': () => withAccount(() => sync.useRemote()),
+  'acc-local': () => withAccount(async () => { const old = await sync.keepLocal(); if (old) store.backup(JSON.stringify(old), 'Stand aus dem Konto'); toast('Stand von diesem Gerät ist jetzt im Konto.'); }),
+  'acc-logout': async () => { if (await confirmDialog({ title: 'Abmelden?', text: 'Deine Daten bleiben auf diesem Gerät. Neue Änderungen werden nicht mehr im Konto gesichert.', yes: 'Abmelden' })) { await withAccount(() => account.logout()); toast('Abgemeldet.'); } },
+  'acc-stop': async () => { if (await confirmDialog({ title: 'Sicherung löschen?', text: 'Die Daten in deinem Konto werden endgültig gelöscht. Auf diesem Gerät bleibt alles.', yes: 'Löschen', danger: true })) await withAccount(async () => { await sync.stop(); toast('Sicherung gelöscht.'); }); },
+  'acc-delete': async () => { if (await confirmDialog({ title: 'Konto löschen?', text: 'Dein Konto und alle Daten darin werden endgültig gelöscht. Auf diesem Gerät bleibt alles.', yes: 'Konto löschen', danger: true })) await withAccount(async () => { await account.removeAccount(); toast('Konto gelöscht.'); }); },
   'start-own': () => openSheet(startForm(emptyState().profile))
 };
 const START_FIELDS = [['personal', 'name'], ['work', 'workStyle'], ['sleep', 'sleepMin'], ['sleep', 'wakeTime'], ['work', 'travelMin'], ['goals', 'goals'], ['goals', 'trainingGoal'], ['gear', 'equipment'], ['gear', 'sports'], ['gear', 'spare'], ['diet', 'diet.halal']];
@@ -458,6 +500,33 @@ function startForm(p) {
 }
 
 const submits = {
+  'acc-login': form => withAccount(async () => {
+    const { email, password } = accountInput(form);
+    if (!email || !password) return showError(form, 'Bitte E-Mail und Passwort eintragen.');
+    if (accountMeta && accountMeta.email !== email.toLowerCase()) setAccountMeta(null); // anderes Konto: nichts vom alten übernehmen
+    await account.login(email, password);
+    closeSheet(); go('account');
+    await sync.run(true);
+    if (accountMeta?.savedAt && !accountMeta.conflict && state.onboarded && ui.page === 'account') go('home');
+  }, form),
+  'acc-register': form => withAccount(async () => {
+    const { email, password } = accountInput(form);
+    if (!/^\S+@\S+\.\S+$/.test(email)) return showError(form, 'Bitte eine gültige E-Mail-Adresse eintragen.');
+    if (password.length < MIN_PASSWORD) return showError(form, `Das Passwort braucht mindestens ${MIN_PASSWORD} Zeichen.`);
+    if (accountMeta) setAccountMeta(null);
+    if (await account.register(email, password)) { closeSheet(); return go('account'); }
+    openSheet({ title: 'Schau in dein Postfach', body: `<p>Wir haben eine E-Mail an <b>${esc(email)}</b> geschickt. Tippe auf den Link darin und melde dich danach hier an.</p><p class="muted">Nichts angekommen? Schau im Spam-Ordner nach. Vielleicht gibt es für diese Adresse auch schon ein Konto.</p>`, footer: btn('<span>Zur Anmeldung</span>', 'acc-form:login', 'btn primary') });
+  }, form),
+  'acc-forgot': form => withAccount(async () => {
+    const { email } = accountInput(form);
+    if (!/^\S+@\S+\.\S+$/.test(email)) return showError(form, 'Bitte eine gültige E-Mail-Adresse eintragen.');
+    await account.forgot(email); closeSheet(); toast('Falls es ein Konto gibt, ist der Link unterwegs.');
+  }, form),
+  'acc-password': form => withAccount(async () => {
+    const { password } = accountInput(form);
+    if (password.length < MIN_PASSWORD) return showError(form, `Das Passwort braucht mindestens ${MIN_PASSWORD} Zeichen.`);
+    await account.setPassword(mailBack.access, password); closeSheet(); toast('Passwort geändert. Melde dich jetzt damit an.');
+  }, form),
   'shop-add': form => {
     const name = new FormData(form).get('name').trim(), s = currentShopping(planner, Date.now());
     if (!name) return showError(form, 'Bitte einen Namen eintragen.');
@@ -536,7 +605,7 @@ const submits = {
     if (!isTime(p.wakeTime) || !(p.trainingGoal >= 1 && p.trainingGoal <= 7) || !(p.travelMin >= 0 && p.travelMin <= 600)) return showError(form, 'Bitte Aufstehzeit, Fahrzeit und Einheiten prüfen.');
     const next = { ...emptyState(), onboarded: true, profile: cleanProfile({ ...p, comebackStart: t, trainingStart: t }) };
     if (state.onboarded) { closeSheet(); return replaceState(next, 'Willkommen zurück.'); }
-    commit(next); closeSheet(); go('home', { date: t }); toast('Dein Plan ist bereit.');
+    newStart(); commit(next); closeSheet(); go('home', { date: t }); toast('Dein Plan ist bereit.');
   }
 };
 const changes = {
@@ -607,8 +676,9 @@ document.addEventListener('keydown', e => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && isNative) updatePhone();
   if (document.hidden) { if (session && !session.paused && !timer.isFinished(session)) { setSession(timer.pause(timer.catchUp(session, Date.now()), Date.now())); ui.pauseReason = 'Pausiert, weil du die App verlassen hast.'; } return; }
-  minute(true);
+  minute(true); sync.run();
 });
+addEventListener('online', () => sync.run());
 /** Einmal pro Intervall: Tageswechsel, Countdown, Erinnerungen. */
 function minute(force) {
   const t = today();
@@ -621,6 +691,8 @@ function minute(force) {
 }
 
 // ---- Start ----
+const mailBack = mailReturn(location.hash);
+if (mailBack) history.replaceState(null, '', location.pathname + location.search); // Schlüssel nicht in der Adresse stehen lassen
 commit(state);
 lastToday = today();
 // Als App (Android oder vom Startbildschirm) lässt sich nichts vergrößern. Im normalen Browser bleibt der Zoom als Sehhilfe.
@@ -632,13 +704,16 @@ if (session) { ui.page = 'gym'; ui.date = session.date; ui.reps = timer.currentS
 render();
 if (loaded.status === 'migrated') toast('Deine Daten aus Version 0.2 wurden übernommen und vorher gesichert.');
 if (loaded.status === 'recovered') toast('Der gespeicherte Stand war nicht lesbar. Eine Kopie wurde gesichert.', { action: 'page:data', label: 'Ansehen' });
+if (mailBack?.type === 'recovery') openSheet(accountForm('password'));
+else if (mailBack) openSheet(mailBack.type === 'error' ? { title: 'Link abgelaufen', body: '<p>Dieser Link gilt nicht mehr. Fordere in der App einen neuen an.</p>' } : { title: 'E-Mail bestätigt', body: '<p>Dein Konto ist bereit. Melde dich jetzt in der App an.</p>', footer: btn('<span>Hier anmelden</span>', 'acc-form:login', 'btn primary') });
+sync.run();
 setInterval(tick, 200);
 setInterval(() => minute(false), 20000);
 // Zurück-Taste am Android-Handy: Fenster schließen, eine Ebene zurück, sonst verlässt sie die App.
 if (isNative) globalThis.comebackBack = () => {
   const open = [$('#ask'), $('#sheet')].find(d => d.open);
   if (open) { open.close(''); return true; }
-  if (!state.onboarded ? ui.page !== 'data' : ui.page === 'home' || session && ui.page === 'gym') return false;
+  if (!state.onboarded ? !['data', 'account'].includes(ui.page) : ui.page === 'home' || session && ui.page === 'gym') return false;
   go(!state.onboarded ? 'home' : ui.page === 'recipe' && ui.fromShop ? 'shopping' : PARENT[ui.page] ?? 'home');
   return true;
 };
