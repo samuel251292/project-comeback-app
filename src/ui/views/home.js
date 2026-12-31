@@ -18,12 +18,14 @@ export function greeting(planner, now) {
   return h >= 18 ? 'Guten Abend' : 'Gute Nacht';
 }
 /** Hauptknopf: richtet sich danach, was als Nächstes ansteht. */
-function heroAction(next, state, session) {
+function heroAction(next, state, session, now) {
   if (session) return ['Training fortsetzen', 'page:gym'];
   if (!next) return ['Fortschritt ansehen', 'page:progress'];
   const recipe = next.kind === 'meal' && mealChoice(state, next.date, next.meal, next.togo).recipe;
   if (recipe) return ['Rezept ansehen', `recipe:${recipe}|${next.meal}`];
-  const label = { wake: 'Check-in starten', training: 'Training starten', short: 'Kurzprogramm ansehen', meal: 'Mahlzeit ansehen', prep: 'Dienst vorbereiten', ride: 'Dienst vorbereiten', recovery: 'Erholung ansehen', walk: 'Spaziergang ansehen' }[next.kind];
+  // Vor dem Aufstehen gibt es noch nichts einzutragen, da ändert man höchstens die Uhrzeit.
+  if (next.kind === 'wake') return next.ms - now > 60 * MIN ? ['Aufstehzeit ändern', openTask(next)] : ['Check-in starten', `checkin:${next.date}`];
+  const label = { training: 'Training starten', short: 'Kurzprogramm ansehen', meal: 'Mahlzeit ansehen', prep: 'Dienst vorbereiten', ride: 'Dienst vorbereiten', recovery: 'Erholung ansehen', walk: 'Spaziergang ansehen' }[next.kind];
   return label ? [label, openTask(next)] : ['Tagesplan ansehen', 'agenda'];
 }
 /** Kompakte Woche: Monat, Pfeile für eine Woche, sieben Tage. Ein Punkt zeigt Dienste, der Text dazu steht für Screenreader bereit. */
@@ -47,9 +49,9 @@ export function homeView({ planner, ui, now, today, session }) {
   const info = planner.dayInfo(date), items = planner.dayPlan(date), check = state.checkins[date];
   const next = isToday ? nextAction(planner, now) : items.find(i => !i.status) ?? null;
   const done = items.filter(i => i.status === 'done').length, day = planner.comebackDay(date);
-  const sleep = planner.sleepFor(date), [duty, dutySub] = dutyText(info), stats = progress(planner, today);
+  const sleep = planner.night(date), [duty, dutySub] = dutyText(info), stats = progress(planner, today);
   const dayText = day === null ? '' : day > 0 ? `Tag ${String(day).padStart(2, '0')}` : `Start in ${1 - day} ${day === 0 ? 'Tag' : 'Tagen'}`;
-  const [cta, ctaAction] = heroAction(next, state, isToday && session);
+  const [cta, ctaAction] = heroAction(next, state, isToday && session, now);
   const conflicts = planner.conflicts(date, date).filter(c => c.level !== 'info' || c.date === date).slice(0, 3);
   const ride = items.find(i => i.kind === 'ride' && !i.status);
   const breakfast = mealChoice(state, date, 'breakfast'), recipe = recipeById(breakfast.recipe);

@@ -4,7 +4,7 @@ import { EVENT_TYPES, emptyState } from './data/defaults.js';
 import { sampleState } from './data/sampleProfile.js';
 import { recipeById } from './data/recipes.js';
 import { STAGE_ORDER } from './data/trainingProgram.js';
-import { createPlanner, freezeHistory, healSleep, moveSleep, nextAction, resetSleep, sleptFrom } from './planning/scheduleEngine.js';
+import { createPlanner, freezeHistory, healSleep, moveSleep, nextAction, resetSleep } from './planning/scheduleEngine.js';
 import { findAlternative, previewChange } from './planning/changePreview.js';
 import { mealChoice } from './planning/nutritionPlanner.js';
 import { createStore, browserAdapter } from './storage/store.js';
@@ -359,7 +359,7 @@ const actions = {
   water: n => { patch({ water: { ...state.water, [ui.date]: Math.max(0, Math.min(99, (state.water[ui.date] ?? 0) + +n)) } }); render(); },
   checkin: d => {
     closeSheet();
-    const old = state.checkins[d], bed = sleptFrom(planner, d), real = bed ? (planner.sleepFor(d).wake - bed) / MIN : planner.sleepFor(d).planned, planned = Math.max(0, Math.round(real / 15) * 15);
+    const old = state.checkins[d], planned = Math.round(planner.night(d).planned / 15) * 15;
     go('checkin', { date: d, check: { date: d, step: 0, values: old ? { ...old, sleepMin: Math.round(old.sleepMin / 15) * 15 } : { sleepMin: Math.min(960, planned), quality: 0, energy: 0, body: 0, complaints: [] } } });
   },
   'check-sleep': n => { const v = ui.check.values; v.sleepMin = Math.max(0, Math.min(1005, v.sleepMin + +n)); render(); },
@@ -452,7 +452,7 @@ const submits = {
     }
     setTask(task.date, task.id, record(task, { time, pinned: true })); closeSheet(); render();
     const clash = planner.conflicts(task.date, task.date).find(c => c.pinned === task.id);
-    toast(clash ? 'Verschoben, aber die Zeit überschneidet sich mit deinem Plan.' : `Auf ${time} Uhr verschoben.`);
+    toast(task.kind === 'wake' ? `Aufstehen um ${time} Uhr. Dein Tag passt sich an.` : clash ? 'Verschoben, aber die Zeit überschneidet sich mit deinem Plan.' : `Auf ${time} Uhr verschoben.`);
   },
   feedback: form => {
     const f = new FormData(form), feel = f.get('feel'), pain = f.get('pain');

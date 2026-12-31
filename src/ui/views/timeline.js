@@ -9,7 +9,7 @@ export function countdown(ms, now) {
   if (min < 0) return `seit ${fmtDuration(-min)}`;
   return min < 1 ? 'jetzt' : min < 1440 ? `in ${fmtDuration(min)}` : `in ${Math.floor(min / 1440)} ${min < 2880 ? 'Tag' : 'Tagen'}`;
 }
-export const openTask = i => i.kind === 'wake' && !i.status ? `checkin:${i.date}` : i.kind === 'training' ? `gym:${i.date}` : i.kind === 'short' && !i.status ? `gym:${i.date}|short` : `task:${i.date}|${i.id}`;
+export const openTask = i => i.kind === 'training' ? `gym:${i.date}` : i.kind === 'short' && !i.status ? `gym:${i.date}|short` : `task:${i.date}|${i.id}`;
 
 export function statusOf(item, next, now) {
   if (item.status === 'done') return ['done', 'Erledigt'];

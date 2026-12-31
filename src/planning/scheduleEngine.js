@@ -28,7 +28,14 @@ export function createPlanner(state) {
   const prayers = memo(date => [...(profile.prayer.on ? allPrayers(date) : []), ...tarawih(date, profile, inRamadan(addDays(date, 1), profile) ? allPrayers(date) : [])]);
   /** Fastenzeiten des Tages oder null. */
   const fastFor = memo(date => inRamadan(date, profile) ? fastTimes(date, profile, allPrayers(date)) : null);
-  const sleepFor = memo(date => planSleep(date, { profile, commitments, checkins: state.checkins, fast: fastFor }));
+  /** Selbst verschobenes Aufstehen gilt für den ganzen Tag: Frühstück, Training und Wecker richten sich danach. */
+  const sleepFor = memo(date => {
+    const s = planSleep(date, { profile, commitments, checkins: state.checkins, fast: fastFor }), t = state.tasks[date]?.wake;
+    const wake = t?.pinned && t.time ? at(date, t.time, tz) : 0;
+    if (wake <= s.bed) return s;
+    const pause = s.pause && wake > s.pause.to ? s.pause : null, planned = Math.round((wake - s.bed) / MIN) - (pause ? (pause.to - pause.from) / MIN : 0);
+    return { ...s, wake, pause, planned, missing: Math.max(0, s.need - planned) };
+  });
   const training = createTrainingPlanner({ profile, logs: state.logs, commitments, eventsOn });
   const outcomeOn = date => assess(state.checkins[date]);
   /** Die Einheit eines Tages. Sie wird nur gebaut, wenn sie gebraucht wird. */
@@ -151,8 +158,14 @@ export function createPlanner(state) {
     };
   });
 
+  /** Die Nacht vor dem Aufstehen, so wie sie jetzt im Tagesplan steht, samt verschobenem Schlafbeginn. */
+  const night = date => {
+    const s = sleepFor(date), i = [date, addDays(date, -1)].flatMap(dayPlan).find(x => x.id === 'sleep@' + date && x.pinned);
+    return i ? { ...s, bed: i.ms, planned: Math.max(0, Math.round((s.wake - i.ms) / MIN)) } : s;
+  };
+
   return {
-    state, tz, eventsOn, commitments, sleepFor, dayPlan, dayInfo, unitFor, shortUnit, prayers, fastFor, fastMode: date => fastFor(date) ? fastPlan(date).mode : null,
+    night, state, tz, eventsOn, commitments, sleepFor, dayPlan, dayInfo, unitFor, shortUnit, prayers, fastFor, fastMode: date => fastFor(date) ? fastPlan(date).mode : null,
     conflicts: (from, to) => findConflicts(from, to, { profile, commitments, sleepFor }).concat(pinnedConflicts(from, to)),
     comebackDay: date => profile.comebackStart ? daysBetween(profile.comebackStart, date) + 1 : null,
     nextTraining(after) {
@@ -168,7 +181,7 @@ export function createPlanner(state) {
       if (!state.tasks[d]) continue;
       for (const i of dayPlan(d).filter(x => x.pinned && x.status !== 'done' && x.status !== 'skipped')) {
         const hit = [addDays(d, -1), d].flatMap(commitments).find(c => i.ms >= c.departure && i.ms < c.arrival);
-        const s = [d, addDays(d, 1)].map(sleepFor).find(x => i.kind !== 'sleep' && i.ms >= x.bed && i.ms < x.wake);
+        const s = [d, addDays(d, 1)].map(sleepFor).find(x => !['sleep', 'wake'].includes(i.kind) && i.ms >= x.bed && i.ms < x.wake);
         if (hit || s) out.push({ level: 'warn', date: d, pinned: i.id, title: 'Fixierte Zeit kollidiert', text: `${i.title} hast du auf ${i.time} Uhr fixiert. Das fällt in ${hit ? `„${hit.event.title}“ samt Fahrt` : 'deine Schlafzeit'}. Die Zeit bleibt stehen, bis du sie änderst.` });
       }
     }
@@ -210,11 +223,6 @@ export function resetSleep(planner, item) {
   const { state } = planner, tasks = { ...state.tasks };
   for (const d of [-1, 0, 1].map(n => addDays(item.date, n))) if (tasks[d]?.[item.id]) { tasks[d] = { ...tasks[d] }; delete tasks[d][item.id]; }
   return tasks;
-}
-/** Wann der Schlaf vor dem Aufstehen an diesem Tag wirklich begonnen hat, falls eingetragen. */
-export function sleptFrom(planner, date) {
-  for (const d of [date, addDays(date, -1)]) { const i = planner.dayPlan(d).find(x => x.id === 'sleep@' + date && x.status === 'done' && x.pinned); if (i) return i.ms; }
-  return null;
 }
 /** Offener Schlafbeginn vom Vorabend, solange die Nacht noch läuft. */
 export function lateSleep(planner, now) {
