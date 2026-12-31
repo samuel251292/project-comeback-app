@@ -87,7 +87,7 @@ export function profileView({ planner, today }) {
     ${row({ ic: 'prayer', label: 'Gebetszeiten', sub: !p.prayer.on ? 'Ausgeschaltet' : state.mosque ? 'Zeiten deiner Moschee' : 'Berechnet für ' + CITIES[p.prayer.city][0], action: 'edit:prayer' })}
     ${row({ ic: 'moon', label: 'Ramadan', sub: p.ramadan.on && p.ramadan.end >= today ? `${fmtNumeric(p.ramadan.start)} bis ${fmtNumeric(p.ramadan.end)}` : 'Ausgeschaltet', action: 'edit:ramadan' })}
     ${row({ ic: 'place', label: 'Deine Moschee', sub: state.mosque ? esc(state.mosque.name) : mosqueSearchReady() ? 'Moschee suchen und auswählen' : 'In Vorbereitung', action: 'page:mosque' })}
-    <p class="muted">PROJECT COMEBACK 0.11.3 · ${isNative ? 'Android-App' : 'Lokale Version'}</p>${credit}</section></div>`;
+    <p class="muted">PROJECT COMEBACK 0.12.0 · ${isNative ? 'Android-App' : 'Lokale Version'}</p>${credit}</section></div>`;
 }
 export function progressView({ planner, today }) {
   const s = progress(planner, today), max = Math.max(s.goal, ...s.weeks.map(w => w.count), 1), { logs } = planner.state;

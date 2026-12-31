@@ -1,5 +1,6 @@
 // Steuerung: hält den Zustand, verteilt Klicks und Eingaben, zeichnet die Ansichten.
 import { addDays, addMonths, clampDate, isDate, isTime, localParts, fmtDay, MIN } from './core/time.js';
+import { occursOn } from './planning/events.js';
 import { EVENT_TYPES, emptyState } from './data/defaults.js';
 import { sampleState } from './data/sampleProfile.js';
 import { recipeById } from './data/recipes.js';
@@ -29,6 +30,9 @@ import { currentShopping, newShopping, shoppingList } from './planning/shoppingP
 import { homeView } from './ui/views/home.js';
 import { countdown, mosqueNote } from './ui/views/timeline.js';
 import { calendarView, locationsView } from './ui/views/calendar.js';
+import { rosterClash, rosterView } from './ui/views/roster.js';
+import { parseRoster } from './planning/rosterParser.js';
+import { readDocument, readErrorText } from './integrations/documentReader.js';
 import { callText, clockText, countText, exerciseSheet, feedbackForm, finishView, libraryView, ringOffset, timerView, trainingView } from './ui/views/training.js';
 import { exerciseById, ZONES } from './data/exercises.js';
 import { dayMeals, foodView, recipeView } from './ui/views/food.js';
@@ -64,19 +68,19 @@ function updatePhone() {
 const patch = o => commit({ ...state, ...o });
 const freeze = () => { const f = freezeHistory(state, today()); if (f !== state) commit(f); };
 /** Neue Dienste, Orte oder Einstellungen: erst vergleichen, dann mit Vorschau übernehmen. */
-function propose(label, change, { adjust = null, single = null, done = 'Gespeichert.' } = {}) {
+function propose(label, change, { adjust = null, single = null, done = 'Gespeichert.', after = null } = {}) {
   freeze();
-  const next = { ...state, ...change }, after = createPlanner(next), preview = previewChange(planner, after, today());
-  pending = { label, next, core: preview.core, adjust, single, done };
+  const next = { ...state, ...change }, preview = previewChange(planner, createPlanner(next), today());
+  pending = { label, next, core: preview.core, adjust, single, done, after };
   if (!preview.days.length && !preview.conflicts.length) return apply();
   const alternative = preview.blocked && single ? findAlternative(state, single, createPlanner) : null;
   openSheet(previewSheet({ label, preview, alternative, canAdjust: !!adjust, mosque: next.profile.prayer.on && (next.mosque ?? state.mosque) }));
 }
 function apply() {
-  const { next, core, label, done } = pending, history = { ...next.history };
+  const { next, core, label, done, after } = pending, history = { ...next.history };
   for (const d of core) delete history[d]; // nur der ausdrücklich geänderte Tag wird neu berechnet
   commit({ ...next, history, undo: { label, events: state.events, locations: state.locations, profile: state.profile, mosque: state.mosque } });
-  pending = null; draft = null;
+  pending = null; draft = null; after?.();
   closeSheet(); render();
   toast(done, { action: 'undo', label: 'Rückgängig' });
 }
@@ -91,7 +95,7 @@ const wakeText = i => `Aufstehen bleibt um ${localParts(planner.sleepFor(i.id.sl
 function markDone(item) { setTask(item.date, item.id, record(item, { status: 'done' })); }
 
 // ---- Zeichnen ----
-const PARENT = { library: 'gym', recipe: 'food', shopping: 'food', calendar: 'home', checkin: 'home', result: 'home', locations: 'calendar', reminders: 'profile', alarm: 'profile', data: 'profile', progress: 'profile', mosque: 'profile' };
+const PARENT = { library: 'gym', recipe: 'food', shopping: 'food', calendar: 'home', checkin: 'home', result: 'home', locations: 'calendar', roster: 'calendar', reminders: 'profile', alarm: 'profile', data: 'profile', progress: 'profile', mosque: 'profile' };
 const TABS = [['home', 'home', 'Heute'], ['gym', 'dumbbell', 'Training'], ['food', 'apple', 'Ernährung'], ['profile', 'user', 'Profil']];
 let drawnPage = null;
 /** Hinweis während der Einheit, wenn ein Gebet bevorsteht. */
@@ -102,12 +106,12 @@ function prayerNote(now) {
 function currentView(ctx) {
   if (!state.onboarded) return ui.page === 'data' ? dataView(ctx) : welcomeView(ctx);
   if (session && (ui.page === 'gym' || ui.page === 'timer')) return timer.isFinished(session) ? finishView(ctx) : timerView(ctx);
-  return ({ home: homeView, calendar: calendarView, gym: trainingView, library: libraryView, food: foodView, recipe: recipeView, shopping: shoppingView, checkin: checkinView, result: checkinResult, profile: profileView, progress: progressView, reminders: remindersView, alarm: alarmView, data: dataView, locations: locationsView, mosque: mosqueView }[ui.page] ?? homeView)(ctx);
+  return ({ home: homeView, calendar: calendarView, gym: trainingView, library: libraryView, food: foodView, recipe: recipeView, shopping: shoppingView, checkin: checkinView, result: checkinResult, profile: profileView, progress: progressView, reminders: remindersView, alarm: alarmView, data: dataView, locations: locationsView, roster: rosterView, mosque: mosqueView }[ui.page] ?? homeView)(ctx);
 }
 function render() {
   const now = Date.now(), t = today(), active = !!session && ui.page === 'gym', running = active && !timer.isFinished(session);
   const ctx = { planner, ui, now, today: t, session, store, notifier, next: nextAction(planner, now), prayer: prayerNote(now) };
-  const inCalendar = ['calendar', 'locations'].includes(ui.page), tab = inCalendar ? 'calendar' : TABS.some(x => x[0] === ui.page) ? ui.page : ['gym', 'food', 'profile', 'home', 'calendar'].find(x => PARENT[ui.page] === x) ?? 'home';
+  const inCalendar = ['calendar', 'locations', 'roster'].includes(ui.page), tab = inCalendar ? 'calendar' : TABS.some(x => x[0] === ui.page) ? ui.page : ['gym', 'food', 'profile', 'home', 'calendar'].find(x => PARENT[ui.page] === x) ?? 'home';
   const key = focusKey(), inDialog = !!document.activeElement?.closest?.('dialog');
   document.body.classList.toggle('focus-mode', running || !state.onboarded);
   document.body.dataset.page = ui.page;
@@ -163,6 +167,41 @@ function saveEvent(form) {
   const label = `${e.title}: ${e.dates ? `${e.dates.length} Tage` : fmtDay(e.date)}`;
   if (single) ui.date = single.date;
   propose(label, { events }, { adjust: showEvent, single, done: 'Eintrag gespeichert.' });
+}
+// ---- Dienstplan einlesen ----
+/** Übliche Zeiten je Dienstart: zuletzt eingetragener Dienst, sonst Standard. */
+function usualTimes() {
+  const out = {};
+  for (const t of ['early', 'day', 'night']) { const e = state.events.filter(x => x.type === t && x.officialStart).sort((a, b) => a.date < b.date ? 1 : -1)[0]; out[t] = e ? { start: e.officialStart, end: e.officialEnd } : { start: EVENT_TYPES[t].start, end: EVENT_TYPES[t].end }; }
+  return out;
+}
+function showRoster(text, sure = 100) {
+  const r = parseRoster(text, { today: today(), usual: usualTimes() });
+  if (!r.days.length) { ui.roster = { error: 'Darin habe ich keine Dienste gefunden. Wichtig sind Tage mit Datum und eine Schicht oder Uhrzeit. Du kannst auch ein schärferes Bild nehmen oder den Text einfügen.' }; return; }
+  const low = text.toLocaleLowerCase('de'), loc = state.locations.find(l => l.name.toLocaleLowerCase('de').split(/[^\p{L}\d]+/u).some(w => w.length > 4 && low.includes(w))), byKey = new Map(r.shifts.map(s => [s.key, s]));
+  ui.roster = { ...r, weak: sure < 75, locationId: loc?.id ?? '', days: r.days.map(d => ({ ...d, on: d.sure && !rosterClash(planner, d, byKey.get(d.key), today()).skip })) };
+}
+async function readRoster(el) {
+  const file = el.files?.[0]; if (!file) return;
+  const run = { busy: 'Datei wird geöffnet …' }; ui.roster = run; render();
+  const step = t => { if (ui.roster === run) { run.busy = t; if (ui.page === 'roster') render(); } };
+  try { const { text, sure } = await readDocument(file, step); if (ui.roster === run) showRoster(text, sure); } catch (e) { if (ui.roster === run) ui.roster = { error: readErrorText(e) }; }
+  if (ui.page === 'roster') { render(); scrollTo(0, 0); }
+}
+function applyRoster() {
+  const r = ui.roster, byKey = new Map(r.shifts.map(s => [s.key, s])), days = r.days.filter(d => d.on), now = new Date().toISOString(), loc = state.locations.find(l => l.id === r.locationId);
+  const fail = t => { const p = $('#roerr'); p.textContent = t; p.hidden = false; p.scrollIntoView({ block: 'nearest' }); };
+  if (days.some(d => !isDate(d.date))) return fail('Bei einem Tag fehlt das Datum.');
+  if (new Set(days.map(d => d.date)).size < days.length) return fail('Ein Datum kommt zweimal vor. Wähl einen der beiden Tage ab.');
+  if (days.some(d => { const s = byKey.get(d.key); return !EVENT_TYPES[s.type].absence && !(isTime(s.start) && isTime(s.end)); })) return fail('Bei einer Schicht fehlt die Uhrzeit.');
+  const dates = new Set(days.map(d => d.date)), work = e => !!EVENT_TYPES[e.type].work;
+  const kept = state.events.filter(e => e.repeat || !work(e) || !dates.has(e.date)).map(e => e.repeat && work(e) ? { ...e, repeat: { ...e.repeat, except: [...new Set([...e.repeat.except, ...[...dates].filter(d => occursOn(e, d))])] } } : e);
+  const added = days.map(d => {
+    const s = byKey.get(d.key), away = EVENT_TYPES[s.type].absence, times = loc?.officialStart === s.start && loc?.officialEnd === s.end ? [loc.actualStart, loc.actualEnd] : loc?.officialEnd === s.start && loc?.officialStart === s.end ? [loc.actualEnd, loc.actualStart] : ['', ''];
+    return cleanEvent({ id: uid(), date: d.date, type: s.type, title: s.title || EVENT_TYPES[s.type].label, locationId: away ? '' : r.locationId, officialStart: away ? '' : s.start, officialEnd: away ? '' : s.end, actualStart: away ? '' : times[0], actualEnd: away ? '' : times[1], travelTo: null, travelHome: null, prep: null, notes: '', repeat: null, createdAt: now, updatedAt: now });
+  });
+  const first = [...dates].sort()[0], n = days.length;
+  propose(`Dienstplan: ${n} ${n === 1 ? 'Tag' : 'Tage'}`, { events: [...kept, ...added] }, { adjust: () => closeSheet(), done: `${n} ${n === 1 ? 'Tag' : 'Tage'} eingetragen.`, after: () => { ui.roster = null; Object.assign(ui, { page: 'calendar', date: first, calMode: 'month', multi: null }); } });
 }
 function showError(form, text) {
   const p = form.querySelector('.form-error');
@@ -301,6 +340,10 @@ const actions = {
   'multi-toggle': d => { ui.multi = (ui.multi.includes(d) ? ui.multi.filter(x => x !== d) : [...ui.multi, d]).sort(); ui.date = d; render(); },
   'multi-end': () => { ui.multi = null; render(); },
   'multi-create': () => { draft = { isNew: true, event: newDraft(ui.multi.length === 1 ? { date: ui.multi[0] } : { date: ui.multi[0], dates: ui.multi }) }; showEvent(); },
+  'roster-text': () => openSheet({ title: 'Dienstplan als Text', submit: 'roster-text', body: '<div class="field"><label for="rotext">Kopierter Text aus E-Mail oder Nachricht</label><textarea id="rotext" name="text" rows="10" maxlength="20000" required></textarea></div><p class="form-error" role="alert" hidden></p>', footer: '<button class="btn primary"><span>Dienste erkennen</span></button>' }),
+  'roster-reset': () => { ui.roster = null; render(); scrollTo(0, 0); },
+  'roster-apply': applyRoster,
+  'ro-edit': n => { const d = ui.roster.days[n]; d.edit = !d.edit; render(); },
   'event-new': d => { draft = { isNew: true, event: newDraft({ date: d }) }; showEvent(); },
   event: key => { const [id, d] = key.split('|'), e = state.events.find(x => x.id === id); draft = { isNew: false, event: e.repeat ? { ...e, date: d } : e, series: e.repeat ? d : null }; showEvent(); },
   'event-copy': () => { const { event: e } = draft; draft = { isNew: true, event: { ...e, id: uid(), date: addDays(e.date, 1), repeat: null, createdAt: new Date().toISOString() } }; showEvent(); toast('Kopie für den nächsten Tag. Datum prüfen und speichern.'); },
@@ -433,6 +476,7 @@ const submits = {
     if (ui.page === 'mosque') { render(); $('#mres')?.focus({ preventScroll: true }); $('#mres')?.scrollIntoView({ block: 'nearest' }); }
   },
   'import-text': async form => { try { await importText(new FormData(form).get('text')); closeSheet(); } catch (e) { showError(form, 'Import nicht möglich: ' + e.message); } },
+  'roster-text': form => { const t = new FormData(form).get('text').trim(); if (!t) return showError(form, 'Bitte den Text einfügen.'); showRoster(t); closeSheet(); render(); scrollTo(0, 0); },
   event: saveEvent,
   location: form => {
     const f = Object.fromEntries(new FormData(form)), num = v => v === '' ? null : Number(v);
@@ -503,6 +547,11 @@ const changes = {
   'rem-on': (el, k) => { setRule(k, { on: el.checked }); }, 'rem-lead': (el, k) => { setRule(k, { lead: +el.value }); },
   'alarm-on': el => { patch({ alarm: { ...state.alarm, on: el.checked } }); updatePhone(); if (el.checked && !(notifier.permission() === 'granted')) notifier.request(); render(); },
   'alarm-snooze': el => { patch({ alarm: { ...state.alarm, snooze: +el.value } }); },
+  roster: readRoster,
+  'ro-type': (el, n) => { const s = ui.roster.shifts[n]; s.type = el.value; s.title = ''; render(); },
+  'ro-start': (el, n) => { ui.roster.shifts[n].start = normalizeTime(el.value); render(); }, 'ro-end': (el, n) => { ui.roster.shifts[n].end = normalizeTime(el.value); render(); },
+  'ro-on': (el, n) => { ui.roster.days[n].on = el.checked; render(); }, 'ro-date': (el, n) => { ui.roster.days[n].date = el.value; render(); }, 'ro-key': (el, n) => { ui.roster.days[n].key = el.value; render(); },
+  'ro-loc': el => { ui.roster.locationId = el.value; },
   import: importFile
 };
 const setRule = (k, o) => { const r = state.reminders; patch({ reminders: { ...r, types: { ...r.types, [k]: { ...r.types[k], ...o } } } }); render(); };

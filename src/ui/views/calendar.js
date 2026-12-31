@@ -84,6 +84,7 @@ export function calendarView({ planner, ui, today, now, next }) {
       ${issues.map(c => notice(`<b>${esc(c.title)}.</b> ${esc(c.text)}`, c.level === 'info' ? 'info' : 'warn')).join('')}
       ${primary('Dienst oder Termin', `event-new:${date}`, 'plus')}
       <div class="pair">${secondary('Tagesplan', 'select-home:' + date, 'clock')}${secondary('Mehrere Tage', 'multi-start', 'calendar')}</div>
+      ${row({ ic: 'upload', label: 'Dienstplan einlesen', sub: 'Aus Bild, PDF oder Text', action: 'page:roster' })}
       ${row({ ic: 'place', label: 'Einsatzorte', value: planner.state.locations.length || '', action: 'page:locations' })}
       ${planner.state.undo ? row({ ic: 'undo', label: 'Letzte Änderung rückgängig', sub: esc(planner.state.undo.label), action: 'undo' }) : ''}</section>`;
   return `<div class="two-pane">${main}${side}</div>`;

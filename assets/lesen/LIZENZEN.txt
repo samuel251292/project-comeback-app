@@ -1,0 +1,8 @@
+Texterkennung für „Dienstplan einlesen“. Läuft vollständig auf dem Gerät.
+
+tesseract.js 7.0.0, Apache-2.0, https://github.com/naptha/tesseract.js
+tesseract.js-core 7.0.0, Apache-2.0, https://github.com/naptha/tesseract.js-core
+PDF.js 6.5.438, Apache-2.0, https://github.com/mozilla/pdf.js
+Sprachdaten Deutsch (tessdata_best, ganzzahlig), Apache-2.0, https://github.com/tesseract-ocr/tessdata_best
+
+Lizenztext Apache-2.0: https://www.apache.org/licenses/LICENSE-2.0
