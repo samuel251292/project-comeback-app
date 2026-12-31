@@ -574,6 +574,8 @@ function minute(force) {
 // ---- Start ----
 commit(state);
 lastToday = today();
+// Als App (Android oder vom Startbildschirm) lässt sich nichts vergrößern. Im normalen Browser bleibt der Zoom als Sehhilfe.
+if (isNative || ['standalone', 'fullscreen'].some(m => matchMedia(`(display-mode: ${m})`).matches)) document.documentElement.classList.add('as-app');
 if (state.onboarded) { freeze(); const tasks = healSleep(planner, Date.now()); if (tasks) patch({ tasks }); }
 initDialogs(() => $('#app'));
 if (session && !session.paused && !timer.isFinished(session)) { session = timer.pause(session, Date.now()); ui.pauseReason = 'Pausiert, weil du die App verlassen hast.'; }
