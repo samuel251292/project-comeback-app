@@ -9,6 +9,7 @@ import { CITIES, PRAYERS, PRAYER_METHODS } from '../../planning/prayerPlanner.js
 import { mosqueSearchReady } from '../../integrations/masjidbox.js';
 import { localVoices } from '../../training/voice.js';
 import { alarmStatus, isNative, updateStatus } from '../../native/bridge.js';
+import { accountCard } from './account.js';
 import { credit } from './training.js';
 import { progress } from '../../planning/scheduleEngine.js';
 import { remindersBetween, reminderText } from '../../reminders/reminders.js';
@@ -69,12 +70,13 @@ export function profileView({ planner, today, account }) {
   const { state } = planner, p = state.profile, s = progress(planner, today);
   const next = planner.sleepFor(addDays(today, 1)), diet = [p.diet.halal && 'Halal', p.diet.vegetarian && 'Vegetarisch', p.diet.vegan && 'Vegan'].filter(Boolean).join(', ');
   return `<div class="two-pane"><section class="glass pane media-top">${photo('wraps', '', true)}<div class="inner">${title('Rebuild. Rise. Return.', esc(p.name) || 'Dein Profil')}
-    ${state.sample ? notice(`Du siehst das Beispielprofil. ${btn('Eigenes Profil anlegen', 'start-own', 'link')}`) : ''}
+    ${state.sample ? notice(account.meta?.refresh ? `Du siehst das Beispielprofil. ${btn('Eigenes Profil anlegen', 'start-own', 'link')}` : 'Du siehst das Beispielprofil. Für dein eigenes registrierst du dich.') : ''}
+    ${accountCard({ account })}
     <div class="kpis"><div><b>${s.total}</b><small>Einheiten</small></div><div><b>${s.minutes}</b><small>Minuten</small></div><div><b>${s.streak}</b><small>in Serie</small></div></div>
     ${row({ ic: 'chart', label: 'Fortschritt', sub: `${s.thisWeek} von ${s.goal} diese Woche`, action: 'page:progress' })}
     ${row({ ic: 'bell', label: 'Erinnerungen', sub: state.reminders.inbox.some(i => !i.read) ? '<span class="warn-text">Neue Hinweise</span>' : state.reminders.enabled ? isNative ? 'Aktiv' : 'Aktiv, solange die App geöffnet ist' : 'Ausgeschaltet', action: 'page:reminders' })}
     ${row({ ic: 'clock', label: 'Wecker', sub: !isNative ? 'Nur in der Android-App' : state.alarm.on ? esc(alarmStatus().sound) || 'Mitgelieferter Ton' : 'Ausgeschaltet', action: 'page:alarm' })}
-    ${row({ ic: 'user', label: 'Konto und Sicherung', sub: !account.meta?.refresh ? 'Damit nichts verloren geht' : account.meta.conflict ? '<span class="warn-text">Zwei verschiedene Stände</span>' : account.meta.on ? account.meta.error ? 'Sicherung wartet auf Verbindung' : 'Wird automatisch gesichert' : 'Sicherung ausgeschaltet', action: 'page:account' })}
+    ${account.meta?.refresh ? row({ ic: 'upload', label: 'Sicherung', sub: account.meta.conflict ? '<span class="warn-text">Zwei verschiedene Stände</span>' : account.meta.on ? account.meta.error ? 'Wartet auf Verbindung' : 'Wird automatisch gesichert' : 'Ausgeschaltet', action: 'page:account' }) : ''}
     ${isNative ? row({ ic: 'download', label: 'Updates', sub: updateStatus().next ? `<span class="warn-text">Version ${esc(updateStatus().next)} ist da</span>` : 'Neue Versionen suchen und installieren', action: 'page:updates' }) : ''}
     ${row({ ic: 'shield', label: 'Daten und Datenschutz', sub: 'Export, Import, Sicherung, Löschen', action: 'page:data' })}</div></section>
     <section class="glass pane"><h2 class="h2">Einstellungen</h2>
@@ -89,7 +91,7 @@ export function profileView({ planner, today, account }) {
     ${row({ ic: 'prayer', label: 'Gebetszeiten', sub: !p.prayer.on ? 'Ausgeschaltet' : state.mosque ? 'Zeiten deiner Moschee' : 'Berechnet für ' + CITIES[p.prayer.city][0], action: 'edit:prayer' })}
     ${row({ ic: 'moon', label: 'Ramadan', sub: p.ramadan.on && p.ramadan.end >= today ? `${fmtNumeric(p.ramadan.start)} bis ${fmtNumeric(p.ramadan.end)}` : 'Ausgeschaltet', action: 'edit:ramadan' })}
     ${row({ ic: 'place', label: 'Deine Moschee', sub: state.mosque ? esc(state.mosque.name) : mosqueSearchReady() ? 'Moschee suchen und auswählen' : 'In Vorbereitung', action: 'page:mosque' })}
-    <p class="muted">PROJECT COMEBACK 0.15.0 · ${isNative ? 'Android-App' : 'Lokale Version'}</p>${credit}</section></div>`;
+    <p class="muted">PROJECT COMEBACK 0.16.0 · ${isNative ? 'Android-App' : 'Lokale Version'}</p>${credit}</section></div>`;
 }
 export function progressView({ planner, today }) {
   const s = progress(planner, today), max = Math.max(s.goal, ...s.weeks.map(w => w.count), 1), { logs } = planner.state;
@@ -121,7 +123,7 @@ export function dataView({ store, planner, account }) {
   const b = store.backupInfo(), s = planner.state;
   return `<div class="two-pane"><section class="glass pane">${title('', 'Daten und Datenschutz')}
     <p>${account.meta?.on ? `Deine Daten liegen ${isNative ? 'auf diesem Handy' : 'in diesem Browser'} und als Sicherung in deinem Konto. Arbeitgeber bekommen nichts davon.` : `Alles bleibt ${isNative ? 'auf diesem Handy' : 'in diesem Browser'}. Ohne Sicherung im Konto überträgt die App keine Profil-, Dienst- oder Gesundheitsdaten. Arbeitgeber bekommen nie etwas davon. Löschst du ${isNative ? 'die App' : 'die Browserdaten'}, ist dein Stand weg.`}${mosqueSearchReady() ? ' Bei der Moscheesuche fragt die App Masjidbox nach dem Ort oder Namen und lädt danach die Zeiten deiner Moschee.' : ''}</p>
-    ${row({ ic: 'user', label: 'Konto und Sicherung', sub: account.meta?.on ? 'Wird automatisch gesichert' : 'Damit nichts verloren geht', action: 'page:account' })}
+    ${account.meta?.refresh ? row({ ic: 'upload', label: 'Sicherung im Konto', sub: account.meta.on ? 'Wird automatisch gesichert' : 'Ausgeschaltet', action: 'page:account' }) : ''}
     ${store.persistent ? '' : notice('Dieser Browser erlaubt hier kein dauerhaftes Speichern. Exportiere deine Daten, bevor du die Seite schließt.', 'warn')}
     ${embedded ? primary('Daten als Text kopieren', 'export-copy', 'copy') + '<p class="muted">Füge den Text in eine Notiz ein. Datei-Downloads sind in dieser Ansicht gesperrt.</p>' : primary('Daten exportieren', 'export', 'download') + secondary('Als Text kopieren', 'export-copy', 'copy')}
     <label class="btn secondary file">${icon('upload', 20)}<span>Sicherung importieren</span><input type="file" accept="application/json,.json" data-change="import"></label>${secondary('Gesicherten Text einfügen', 'import-text', 'upload')}

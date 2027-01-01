@@ -66,15 +66,19 @@ function commit(next) {
 let accountMeta = store.readAccount(), accountBusy = false;
 const setAccountMeta = o => { accountMeta = o && { ...accountMeta, ...o }; store.writeAccount(accountMeta); };
 const account = createAccount({ meta: () => accountMeta, setMeta: setAccountMeta });
+/** Gilt bis zum Schließen der App. */
+const DEMO = 'comeback:demo', inDemo = () => { try { return sessionStorage.getItem(DEMO) === '1'; } catch { return !!ui.demo; } };
+const startDemo = () => { ui.demo = true; try { sessionStorage.setItem(DEMO, '1'); } catch { /* bleibt nur im Speicher */ } };
+const endDemo = () => { ui.demo = false; try { sessionStorage.removeItem(DEMO); } catch { /* war nie gespeichert */ } };
 const signedIn = () => !!accountMeta && !!(accountMeta.refresh || accountMeta.expired);
 /**
  * Was vor der App noch fehlt: 'join' Konto, 'consent' Entscheidung zur Sicherung, 'profile' eigenes Profil.
- * Das Beispielprofil geht ohne Konto. Wer schon Daten auf dem Gerät hat, kann bis zum nächsten Öffnen aufschieben und verliert nie den Zugang.
+ * Ohne Anmeldung kommt bei jedem Öffnen zuerst der Startbildschirm. Nur das Beispielprofil lässt sich von dort ohne Konto ansehen.
  */
 function gate() {
   const own = state.onboarded && !state.sample, demo = state.sample && !ui.own;
+  if (!signedIn()) return demo && inDemo() ? null : 'join';
   if (demo) return null;
-  if (!signedIn()) return own && ui.later ? null : 'join';
   if (own && (accountMeta.expired || accountMeta.conflict)) return null;
   if (accountMeta.expired) return 'join';
   if (!accountMeta.on && !accountMeta.declined) return 'consent';
@@ -489,7 +493,10 @@ const actions = {
   'export-copy': async () => { try { await navigator.clipboard.writeText(store.exportText(state)); toast('Daten kopiert.'); } catch { openSheet({ title: 'Daten als Text', body: `<p>Text markieren und kopieren.</p><textarea rows="12" readonly aria-label="Exportdaten">${esc(store.exportText(state))}</textarea>` }); } },
   'import-text': () => openSheet({ title: 'Gesicherten Text einfügen', submit: 'import-text', body: '<div class="field"><label for="imp">Kopierte Exportdaten</label><textarea id="imp" name="text" rows="8"></textarea></div><p class="form-error" role="alert" hidden></p>', footer: '<button class="btn primary"><span>Importieren</span></button>' }),
   restore: async () => { try { await replaceState({ ...store.restoreBackup(), onboarded: true }, 'Sicherung geladen.'); } catch (e) { toast('Diese Sicherung ist nicht lesbar: ' + esc(e.message)); } },
-  'load-sample': () => replaceState(sampleState(), 'Beispielprofil geladen.'),
+  'load-sample': async () => {
+    if (state.sample && gate() === 'join') { startDemo(); return go('home', { own: false }); }
+    startDemo(); await replaceState(sampleState(), 'Beispielprofil geladen.');
+  },
   wipe: async () => { if (!await confirmDialog({ title: 'Alle Daten löschen?', text: 'Dienste, Profil, Check-ins, Trainings und Sicherungen werden endgültig von diesem Gerät gelöscht. Das lässt sich nicht rückgängig machen.' + (accountMeta?.on ? ' Die Sicherung in deinem Konto bleibt, du wirst hier abgemeldet.' : ''), yes: 'Endgültig löschen', danger: true })) return; setSession(null); if (accountMeta) account.logout(); store.wipe(); state = emptyState(); planner = createPlanner(state); go('home'); toast('Alle Daten gelöscht.'); },
   'mosque-open': async id => {
     const m = ui.mosques?.list?.find(x => x.id === id); if (!m) return;
@@ -506,14 +513,13 @@ const actions = {
   'acc-form': kind => openSheet(accountForm(kind, $('#acc-mail')?.value || accountMeta?.email)),
   'update-check': () => checkUpdate(),
   'update-install': () => installUpdate(),
-  'acc-later': () => { ui.later = true; go('home'); },
   'acc-skip': () => { setAccountMeta({ declined: true }); go('home'); },
   'acc-resend': email => withAccount(async () => { await account.resend(email); toast('E-Mail noch einmal geschickt.'); }),
   'acc-allow': () => withAccount(async () => { await sync.allow(); if (accountMeta?.savedAt) toast('Deine Daten sind im Konto gesichert.'); }),
   'acc-sync': () => withAccount(async () => { await sync.run(); if (!accountMeta?.error && !accountMeta?.conflict) toast('Alles gesichert.'); }),
   'acc-remote': () => withAccount(() => sync.useRemote()),
   'acc-local': () => withAccount(async () => { const old = await sync.keepLocal(); if (old) store.backup(JSON.stringify(old), 'Stand aus dem Konto'); toast('Stand von diesem Gerät ist jetzt im Konto.'); }),
-  'acc-logout': async () => { if (await confirmDialog({ title: 'Abmelden?', text: 'Deine Daten bleiben auf diesem Gerät. Neue Änderungen werden nicht mehr im Konto gesichert.', yes: 'Abmelden' })) { await withAccount(() => account.logout()); toast('Abgemeldet.'); } },
+  'acc-logout': async () => { if (await confirmDialog({ title: 'Abmelden?', text: 'Deine Daten bleiben auf diesem Gerät. Neue Änderungen werden nicht mehr im Konto gesichert.', yes: 'Abmelden' })) { await withAccount(() => account.logout()); endDemo(); go('home'); toast('Abgemeldet.'); } },
   'acc-stop': async () => { if (await confirmDialog({ title: 'Sicherung löschen?', text: 'Die Daten in deinem Konto werden endgültig gelöscht. Auf diesem Gerät bleibt alles.', yes: 'Löschen', danger: true })) await withAccount(async () => { await sync.stop(); setAccountMeta({ declined: true }); toast('Sicherung gelöscht.'); }); },
   'acc-delete': async () => { if (await confirmDialog({ title: 'Konto löschen?', text: 'Dein Konto und alle Daten darin werden endgültig gelöscht. Auf diesem Gerät bleibt alles.', yes: 'Konto löschen', danger: true })) await withAccount(async () => { await account.removeAccount(); toast('Konto gelöscht.'); }); },
   'start-own': () => { if (signedIn()) return openSheet(startForm(emptyState().profile)); closeSheet(); go('home', { own: true }); }

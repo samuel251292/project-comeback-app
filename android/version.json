@@ -1,11 +1,12 @@
 {
- "version": "0.15.0",
- "code": 27010122,
- "file": "Comeback-0.15.0-27010122.apk",
- "size": 10366077,
- "sha256": "ecbf1dab979e1066020690e7fa00dade73112b280307750adc04a605073fc171",
+ "version": "0.16.0",
+ "code": 27010123,
+ "file": "Comeback-0.16.0-27010123.apk",
+ "size": 10366421,
+ "sha256": "7cb1914c32270de45195a470c6635eeee3e4e19a89a54a053738b01d761e1a37",
  "notes": [
-  "Neuer Punkt „Updates“ im Profil: suchen, laden und installieren, ohne ZIP und ohne GitHub.",
-  "Die App sucht einmal am Tag selbst und schickt eine Benachrichtigung, wenn es eine neue Version gibt."
+  "Anmelden, Registrieren und Abmelden stehen direkt oben im Profil.",
+  "Wer nicht angemeldet ist, kommt beim Öffnen immer zuerst auf die große Anmeldeseite.",
+  "„Konto und Sicherung“ heißt jetzt „Sicherung“."
  ]
 }

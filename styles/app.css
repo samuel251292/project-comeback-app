@@ -237,3 +237,5 @@ dialog{border:1px solid rgba(255,255,255,.12);background:var(--bg-2);color:var(-
 .plain-list{margin:0 0 12px;padding:0 0 0 1.1em;color:var(--text-2)}.plain-list li{margin:5px 0}.plain-list li::marker{color:var(--accent)}
 
 .welcome .link{display:block;width:100%;text-align:center}.start-step{max-width:640px;margin-inline:auto}.start-step .muted{margin:14px 0 0}
+
+.login-card{margin:12px 0 18px}.welcome.entry{min-height:calc(100dvh - 112px)}.welcome.entry :is(.btn.primary,.btn.secondary){min-height:60px;font-size:1.125rem}
