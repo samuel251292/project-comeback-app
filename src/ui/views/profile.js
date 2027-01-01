@@ -88,7 +88,7 @@ export function profileView({ planner, today, account }) {
     ${row({ ic: 'prayer', label: 'Gebetszeiten', sub: !p.prayer.on ? 'Ausgeschaltet' : state.mosque ? 'Zeiten deiner Moschee' : 'Berechnet für ' + CITIES[p.prayer.city][0], action: 'edit:prayer' })}
     ${row({ ic: 'moon', label: 'Ramadan', sub: p.ramadan.on && p.ramadan.end >= today ? `${fmtNumeric(p.ramadan.start)} bis ${fmtNumeric(p.ramadan.end)}` : 'Ausgeschaltet', action: 'edit:ramadan' })}
     ${row({ ic: 'place', label: 'Deine Moschee', sub: state.mosque ? esc(state.mosque.name) : mosqueSearchReady() ? 'Moschee suchen und auswählen' : 'In Vorbereitung', action: 'page:mosque' })}
-    <p class="muted">PROJECT COMEBACK 0.13.0 · ${isNative ? 'Android-App' : 'Lokale Version'}</p>${credit}</section></div>`;
+    <p class="muted">PROJECT COMEBACK 0.14.0 · ${isNative ? 'Android-App' : 'Lokale Version'}</p>${credit}</section></div>`;
 }
 export function progressView({ planner, today }) {
   const s = progress(planner, today), max = Math.max(s.goal, ...s.weeks.map(w => w.count), 1), { logs } = planner.state;
@@ -129,8 +129,3 @@ export function dataView({ store, planner, account }) {
     <h2 class="h2">Zurücksetzen</h2>${secondary('Beispielprofil laden', 'load-sample', 'user')}${btn(`${icon('trash', 20)}<span>Alle Daten löschen</span>`, 'wipe', 'btn danger')}
     <h2 class="h2">TOWERO</h2><p>Geplant: Dienstplan aus TOWERO übernehmen. Die Schnittstelle liest dann nur Dienstzeiten und gibt nichts zurück. Noch nicht verfügbar.</p></section></div>`;
 }
-export const welcomeView = ({ store }) => `<section class="welcome"><img class="hero-img" src="assets/img/hero-900.webp" srcset="assets/img/hero-900.webp 900w, assets/img/hero-1672.webp 1672w" sizes="100vw" alt="" width="1672" height="941">
-  <div><p class="eyebrow">Rebuild. Rise. Return.</p><h1>Dein Plan passt sich an dein Leben an.</h1><p>Trag Dienste, Schlafbedarf und Ziele einmal ein. Du bekommst jeden Tag einen Ablauf, der dazu passt.</p>
-  ${primary('Profil anlegen', 'start-own', 'right')}${secondary('Anmelden', 'page:account', 'user')}${secondary('Beispielprofil ansehen', 'load-sample')}
-  <label class="btn secondary file">${icon('upload', 20)}<span>Sicherung importieren</span><input type="file" accept="application/json,.json" data-change="import"></label>
-  ${store.persistent ? '' : notice('Dieser Browser speichert hier nicht dauerhaft.', 'warn')}</div></section>`;

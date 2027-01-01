@@ -54,7 +54,7 @@ export function createAccountSync({ account, meta, setMeta, getState, busy = () 
   }
   return {
     run, schedule() { if (!account.signedIn() || !meta().on) return; clearTimeout(timer); timer = setTimeout(run, delay); },
-    async allow() { setMeta({ on: true, rev: null, hash: '' }); await run(); },
+    async allow() { setMeta({ on: true, declined: false, rev: null, hash: '' }); await run(!usable(getState())); },
     /** Bei zwei Ständen: den aus dem Konto nehmen. */
     async useRemote() { const row = await account.load(); if (row) fetchRemote(row); },
     /** Bei zwei Ständen: den von diesem Gerät behalten. Gibt den ersetzten Stand zurück. */

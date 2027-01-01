@@ -1,4 +1,4 @@
-// Freiwilliges Konto bei Supabase (Server in Frankfurt): Anmeldung und eine Sicherung des Stands je Konto.
+// Konto bei Supabase (Server in Frankfurt): Anmeldung und eine Sicherung des Stands je Konto.
 // Der Schlüssel ist öffentlich und darf im Code stehen. Was jemand sehen darf, regelt die Datenbank (supabase/migrations).
 export const ACCOUNT_URL = 'https://bviyjmfmfguqturpaktq.supabase.co';
 export const ACCOUNT_KEY = 'sb_publishable_amoH64RMJtVnXYSs9UXm_w_wf7BmESf';
@@ -46,6 +46,7 @@ export function createAccount({ url = ACCOUNT_URL, key = ACCOUNT_KEY, fetch = (.
     async register(email, password) { const s = await call('/auth/v1/signup', { method: 'POST', body: { email, password } }); if (!s?.access_token) return false; keep(s); return true; },
     async login(email, password) { keep(await call('/auth/v1/token?grant_type=password', { method: 'POST', body: { email, password } })); },
     async logout() { const m = meta(); setMeta(null); if (m?.access) await call('/auth/v1/logout?scope=local', { method: 'POST', token: m.access }).catch(() => {}); },
+    resend: email => call('/auth/v1/resend', { method: 'POST', body: { type: 'signup', email } }),
     forgot: email => call('/auth/v1/recover', { method: 'POST', body: { email } }),
     setPassword: (access, password) => call('/auth/v1/user', { method: 'PUT', token: access, body: { password } }),
     info: async () => one(await authed(BACKUP + '?select=rev,saved_at')),

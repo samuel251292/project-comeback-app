@@ -235,3 +235,5 @@ dialog{border:1px solid rgba(255,255,255,.12);background:var(--bg-2);color:var(-
 @media(max-width:767px){.fold-rest.closed{display:none}}@media(min-width:768px){.fold-btn{display:none}}
 
 .plain-list{margin:0 0 12px;padding:0 0 0 1.1em;color:var(--text-2)}.plain-list li{margin:5px 0}.plain-list li::marker{color:var(--accent)}
+
+.welcome .link{display:block;width:100%;text-align:center}.start-step{max-width:640px;margin-inline:auto}.start-step .muted{margin:14px 0 0}

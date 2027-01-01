@@ -11,7 +11,7 @@ import { mealChoice } from './planning/nutritionPlanner.js';
 import { createStore, browserAdapter } from './storage/store.js';
 import { accountErrorText, createAccount, mailReturn, MIN_PASSWORD } from './integrations/account.js';
 import { createAccountSync } from './storage/accountSync.js';
-import { accountForm, accountView } from './ui/views/account.js';
+import { accountForm, accountView, startView } from './ui/views/account.js';
 import { createMasjidbox, mosqueErrorText, mosqueSearchReady } from './integrations/masjidbox.js';
 import { withRamadanDates } from './planning/ramadanPlanner.js';
 import { CITIES, FROM_MOSQUE, prayersFor } from './planning/prayerPlanner.js';
@@ -40,7 +40,7 @@ import { callText, clockText, countText, exerciseSheet, feedbackForm, finishView
 import { exerciseById, ZONES } from './data/exercises.js';
 import { dayMeals, foodView, recipeView } from './ui/views/food.js';
 import { CHECK_STEPS, checkinResult, checkinView } from './ui/views/checkin.js';
-import { PROFILE_FORMS, dataView, profileView, progressView, remindersView, welcomeView } from './ui/views/profile.js';
+import { PROFILE_FORMS, dataView, profileView, progressView, remindersView } from './ui/views/profile.js';
 
 const $ = q => document.querySelector(q);
 const store = createStore(browserAdapter()), notifier = createNotifier();
@@ -64,6 +64,22 @@ function commit(next) {
 let accountMeta = store.readAccount(), accountBusy = false;
 const setAccountMeta = o => { accountMeta = o && { ...accountMeta, ...o }; store.writeAccount(accountMeta); };
 const account = createAccount({ meta: () => accountMeta, setMeta: setAccountMeta });
+const signedIn = () => !!accountMeta && !!(accountMeta.refresh || accountMeta.expired);
+/**
+ * Was vor der App noch fehlt: 'join' Konto, 'consent' Entscheidung zur Sicherung, 'profile' eigenes Profil.
+ * Das Beispielprofil geht ohne Konto. Wer schon Daten auf dem Gerät hat, kann bis zum nächsten Öffnen aufschieben und verliert nie den Zugang.
+ */
+function gate() {
+  const own = state.onboarded && !state.sample, demo = state.sample && !ui.own;
+  if (demo) return null;
+  if (!signedIn()) return own && ui.later ? null : 'join';
+  if (own && (accountMeta.expired || accountMeta.conflict)) return null;
+  if (accountMeta.expired) return 'join';
+  if (!accountMeta.on && !accountMeta.declined) return 'consent';
+  return own ? null : 'profile';
+}
+/** Diese Seiten bleiben auch vor der Anmeldung erreichbar. */
+const beforeGate = () => ui.page === 'data' || ui.page === 'account' && signedIn();
 const typing = () => $('#sheet').open || $('#ask').open || !!document.activeElement?.matches?.('input,select,textarea');
 const sync = createAccountSync({
   account, meta: () => accountMeta, setMeta: setAccountMeta, getState: () => state,
@@ -71,11 +87,12 @@ const sync = createAccountSync({
   takeRemote: raw => {
     const { state: next } = validateState(raw);
     if (state.onboarded && !state.sample) store.backup(JSON.stringify(state), 'Vor dem Laden aus dem Konto');
-    setSession(null); commit({ ...next, onboarded: true, undo: null }); Object.assign(ui, { date: today(), multi: null });
+    setSession(null); commit({ ...next, onboarded: true, undo: null }); Object.assign(ui, { date: today(), multi: null, own: false });
   },
   changed: what => {
     if (what === 'loaded') toast('Stand aus deinem Konto geladen.');
     if (what === 'conflict' && ui.page !== 'account') toast('Im Konto liegt ein anderer Stand.', { action: 'page:account', label: 'Ansehen' });
+    if (what === 'gone') setAccountMeta({ declined: true });
     if (what === 'gone') toast('Die Sicherung in deinem Konto wurde gelöscht.', { action: 'page:account', label: 'Ansehen' });
     if (!typing() && (what === 'loaded' || ['account', 'profile'].includes(ui.page))) render();
   }
@@ -136,26 +153,27 @@ function prayerNote(now) {
   return p ? `${p.title} um ${localParts(p.ms, state.profile.timezone).time} Uhr. Die Einheit pausiert dann von selbst.${mosqueNote(planner, [{ kind: 'prayer', ...p }])}` : '';
 }
 function currentView(ctx) {
-  if (!state.onboarded) return ui.page === 'data' ? dataView(ctx) : ui.page === 'account' ? accountView(ctx) : welcomeView(ctx);
+  if (ctx.gate && !beforeGate()) return startView(ctx);
+  if (ctx.gate) return ui.page === 'data' ? dataView(ctx) : accountView(ctx);
   if (session && (ui.page === 'gym' || ui.page === 'timer')) return timer.isFinished(session) ? finishView(ctx) : timerView(ctx);
   return ({ home: homeView, calendar: calendarView, gym: trainingView, library: libraryView, food: foodView, recipe: recipeView, shopping: shoppingView, checkin: checkinView, result: checkinResult, profile: profileView, progress: progressView, reminders: remindersView, alarm: alarmView, data: dataView, account: accountView, locations: locationsView, roster: rosterView, mosque: mosqueView }[ui.page] ?? homeView)(ctx);
 }
 function render() {
   const now = Date.now(), t = today(), active = !!session && ui.page === 'gym', running = active && !timer.isFinished(session);
-  const ctx = { planner, ui, now, today: t, session, store, notifier, next: nextAction(planner, now), prayer: prayerNote(now), account: { meta: accountMeta }, busyAccount: accountBusy };
+  const ctx = { planner, ui, now, today: t, session, store, notifier, next: nextAction(planner, now), prayer: prayerNote(now), account: { meta: accountMeta }, busyAccount: accountBusy, gate: gate() };
   const inCalendar = ['calendar', 'locations', 'roster'].includes(ui.page), tab = inCalendar ? 'calendar' : TABS.some(x => x[0] === ui.page) ? ui.page : ['gym', 'food', 'profile', 'home', 'calendar'].find(x => PARENT[ui.page] === x) ?? 'home';
   const key = focusKey(), inDialog = !!document.activeElement?.closest?.('dialog');
-  document.body.classList.toggle('focus-mode', running || !state.onboarded);
+  document.body.classList.toggle('focus-mode', running || !!ctx.gate);
   document.body.dataset.page = ui.page;
   const unread = state.reminders.inbox.some(i => !i.read);
   $('#nav').innerHTML = TABS.map(([p, ic, label]) => btn(`${icon(ic, 26)}<span class="tab">${label}</span>${p === 'profile' && unread ? '<i class="unread"></i><span class="sr">, neue Hinweise</span>' : ''}`, 'page:' + p, '', p === tab ? 'aria-current="page"' : '')).join('');
   $('#tools').innerHTML = btn(icon('calendar', 26), 'page:calendar', 'icon-btn', `aria-label="Kalender" ${inCalendar ? 'aria-current="page"' : ''}`);
-  const back = PARENT[ui.page] && !running && state.onboarded ? btn(`${icon('left', 18)}<span>Zurück</span>`, 'page:' + (ui.page === 'recipe' && ui.fromShop ? 'shopping' : PARENT[ui.page]), 'back') : ['data', 'account'].includes(ui.page) && !state.onboarded ? btn(`${icon('left', 18)}<span>Zurück</span>`, 'page:home', 'back') : '';
-  const resume = session && !active && ui.page !== 'home' ? btn(`${icon('play', 20)}<span>Offenes Training fortsetzen</span>`, 'page:gym', 'btn secondary wide') : '';
+  const back = PARENT[ui.page] && !running && !ctx.gate ? btn(`${icon('left', 18)}<span>Zurück</span>`, 'page:' + (ui.page === 'recipe' && ui.fromShop ? 'shopping' : PARENT[ui.page]), 'back') : ctx.gate && beforeGate() ? btn(`${icon('left', 18)}<span>Zurück</span>`, 'page:home', 'back') : '';
+  const resume = session && !ctx.gate && !active && ui.page !== 'home' ? btn(`${icon('play', 20)}<span>Offenes Training fortsetzen</span>`, 'page:gym', 'btn secondary wide') : '';
   const app = $('#app');
   app.innerHTML = back + resume + currentView(ctx);
-  if (drawnPage !== ui.page + active) { app.classList.remove('enter'); void app.offsetWidth; app.classList.add('enter'); }
-  drawnPage = ui.page + active;
+  if (drawnPage !== ui.page + active + ctx.gate) { app.classList.remove('enter'); void app.offsetWidth; app.classList.add('enter'); }
+  drawnPage = ui.page + active + ctx.gate;
   document.title = `${{ home: 'Heute', calendar: 'Kalender', gym: 'Training', food: 'Ernährung', profile: 'Profil' }[tab]} · PROJECT COMEBACK`;
   if (!inDialog && key) focusBack(key, app);
 }
@@ -327,12 +345,12 @@ async function refreshMosque(asked = false) {
 // ---- Daten ----
 /** Ein ganz anderer Stand auf diesem Gerät ersetzt die Sicherung im Konto nie ungefragt. */
 const newStart = () => { if (accountMeta?.on) setAccountMeta({ rev: null, hash: '', conflict: null }); };
-async function replaceState(next, text) {
+async function replaceState(next, text, ask = true) {
   if (state.onboarded) {
-    if (!await confirmDialog({ title: 'Vorhandene Daten ersetzen?', text: 'Dein aktueller Stand wird vorher automatisch gesichert.', yes: 'Ersetzen' })) return false;
+    if (ask && !await confirmDialog({ title: 'Vorhandene Daten ersetzen?', text: 'Dein aktueller Stand wird vorher automatisch gesichert.', yes: 'Ersetzen' })) return false;
     store.backup(JSON.stringify(state), 'Vor dem Ersetzen');
   }
-  newStart(); setSession(null); commit(next); Object.assign(ui, { date: today(), multi: null });
+  newStart(); setSession(null); commit(next); Object.assign(ui, { date: today(), multi: null, own: false });
   go('home'); toast(text);
   return true;
 }
@@ -484,14 +502,17 @@ const actions = {
   'mosque-remove': async () => { if (await confirmDialog({ title: 'Moschee entfernen?', text: 'Danach rechnet die App die Gebetszeiten wieder selbst.', yes: 'Entfernen' })) propose('Moschee entfernt', { mosque: null }, { done: 'Moschee entfernt.' }); },
   'mosque-suggest': async () => { try { const url = await masjidbox.suggestLink(); openSheet({ title: 'Moschee eintragen', kind: 'center', body: `<p>Auf der Seite von Masjidbox kannst du eine fehlende Moschee vorschlagen. Es kann dauern, bis sie hier erscheint.</p><a class="btn primary" href="${esc(url)}" target="_blank" rel="noopener"><span>Zu Masjidbox</span>${icon('right', 20)}</a>` }); } catch (e) { toast(mosqueErrorText(e)); } },
   'acc-form': kind => openSheet(accountForm(kind, $('#acc-mail')?.value || accountMeta?.email)),
+  'acc-later': () => { ui.later = true; go('home'); },
+  'acc-skip': () => { setAccountMeta({ declined: true }); go('home'); },
+  'acc-resend': email => withAccount(async () => { await account.resend(email); toast('E-Mail noch einmal geschickt.'); }),
   'acc-allow': () => withAccount(async () => { await sync.allow(); if (accountMeta?.savedAt) toast('Deine Daten sind im Konto gesichert.'); }),
   'acc-sync': () => withAccount(async () => { await sync.run(); if (!accountMeta?.error && !accountMeta?.conflict) toast('Alles gesichert.'); }),
   'acc-remote': () => withAccount(() => sync.useRemote()),
   'acc-local': () => withAccount(async () => { const old = await sync.keepLocal(); if (old) store.backup(JSON.stringify(old), 'Stand aus dem Konto'); toast('Stand von diesem Gerät ist jetzt im Konto.'); }),
   'acc-logout': async () => { if (await confirmDialog({ title: 'Abmelden?', text: 'Deine Daten bleiben auf diesem Gerät. Neue Änderungen werden nicht mehr im Konto gesichert.', yes: 'Abmelden' })) { await withAccount(() => account.logout()); toast('Abgemeldet.'); } },
-  'acc-stop': async () => { if (await confirmDialog({ title: 'Sicherung löschen?', text: 'Die Daten in deinem Konto werden endgültig gelöscht. Auf diesem Gerät bleibt alles.', yes: 'Löschen', danger: true })) await withAccount(async () => { await sync.stop(); toast('Sicherung gelöscht.'); }); },
+  'acc-stop': async () => { if (await confirmDialog({ title: 'Sicherung löschen?', text: 'Die Daten in deinem Konto werden endgültig gelöscht. Auf diesem Gerät bleibt alles.', yes: 'Löschen', danger: true })) await withAccount(async () => { await sync.stop(); setAccountMeta({ declined: true }); toast('Sicherung gelöscht.'); }); },
   'acc-delete': async () => { if (await confirmDialog({ title: 'Konto löschen?', text: 'Dein Konto und alle Daten darin werden endgültig gelöscht. Auf diesem Gerät bleibt alles.', yes: 'Konto löschen', danger: true })) await withAccount(async () => { await account.removeAccount(); toast('Konto gelöscht.'); }); },
-  'start-own': () => openSheet(startForm(emptyState().profile))
+  'start-own': () => { if (signedIn()) return openSheet(startForm(emptyState().profile)); closeSheet(); go('home', { own: true }); }
 };
 const START_FIELDS = [['personal', 'name'], ['work', 'workStyle'], ['sleep', 'sleepMin'], ['sleep', 'wakeTime'], ['work', 'travelMin'], ['goals', 'goals'], ['goals', 'trainingGoal'], ['gear', 'equipment'], ['gear', 'sports'], ['gear', 'spare'], ['diet', 'diet.halal']];
 const startField = ([g, n]) => PROFILE_FORMS[g].fields.find(f => f.name === n);
@@ -505,17 +526,16 @@ const submits = {
     if (!email || !password) return showError(form, 'Bitte E-Mail und Passwort eintragen.');
     if (accountMeta && accountMeta.email !== email.toLowerCase()) setAccountMeta(null); // anderes Konto: nichts vom alten übernehmen
     await account.login(email, password);
-    closeSheet(); go('account');
-    await sync.run(true);
-    if (accountMeta?.savedAt && !accountMeta.conflict && state.onboarded && ui.page === 'account') go('home');
+    if (state.sample) ui.own = true;
+    try { await sync.run(true); } finally { closeSheet(); go(accountMeta?.conflict ? 'account' : 'home'); }
   }, form),
   'acc-register': form => withAccount(async () => {
     const { email, password } = accountInput(form);
     if (!/^\S+@\S+\.\S+$/.test(email)) return showError(form, 'Bitte eine gültige E-Mail-Adresse eintragen.');
     if (password.length < MIN_PASSWORD) return showError(form, `Das Passwort braucht mindestens ${MIN_PASSWORD} Zeichen.`);
     if (accountMeta) setAccountMeta(null);
-    if (await account.register(email, password)) { closeSheet(); return go('account'); }
-    openSheet({ title: 'Schau in dein Postfach', body: `<p>Wir haben eine E-Mail an <b>${esc(email)}</b> geschickt. Tippe auf den Link darin und melde dich danach hier an.</p><p class="muted">Nichts angekommen? Schau im Spam-Ordner nach. Vielleicht gibt es für diese Adresse auch schon ein Konto.</p>`, footer: btn('<span>Zur Anmeldung</span>', 'acc-form:login', 'btn primary') });
+    if (await account.register(email, password)) { closeSheet(); return go('home', { own: !!state.sample }); }
+    openSheet({ title: 'Schau in dein Postfach', body: `<p>Wir haben eine E-Mail an <b>${esc(email)}</b> geschickt. Tippe auf den Link darin und melde dich danach hier an.</p><p class="muted">Nichts angekommen? Schau im Spam-Ordner nach. Vielleicht gibt es für diese Adresse auch schon ein Konto.</p>${btn('E-Mail noch einmal schicken', 'acc-resend:' + esc(email), 'link')}`, footer: btn('<span>Ich habe bestätigt, anmelden</span>', 'acc-form:login', 'btn primary') });
   }, form),
   'acc-forgot': form => withAccount(async () => {
     const { email } = accountInput(form);
@@ -604,7 +624,7 @@ const submits = {
     for (const x of START_FIELDS.map(startField)) { const [a, b] = x.name.split('.'), v = x.type === 'check' ? f.get(x.name) === 'on' : x.type === 'multi' ? f.getAll(x.name) : x.type === 'number' || x.num ? Number(f.get(x.name)) : f.get(x.name); if (b) p[a][b] = v; else p[a] = v; }
     if (!isTime(p.wakeTime) || !(p.trainingGoal >= 1 && p.trainingGoal <= 7) || !(p.travelMin >= 0 && p.travelMin <= 600)) return showError(form, 'Bitte Aufstehzeit, Fahrzeit und Einheiten prüfen.');
     const next = { ...emptyState(), onboarded: true, profile: cleanProfile({ ...p, comebackStart: t, trainingStart: t }) };
-    if (state.onboarded) { closeSheet(); return replaceState(next, 'Willkommen zurück.'); }
+    if (state.onboarded) { closeSheet(); return replaceState(next, 'Dein Plan ist bereit.', !state.sample); }
     newStart(); commit(next); closeSheet(); go('home', { date: t }); toast('Dein Plan ist bereit.');
   }
 };
@@ -713,8 +733,8 @@ setInterval(() => minute(false), 20000);
 if (isNative) globalThis.comebackBack = () => {
   const open = [$('#ask'), $('#sheet')].find(d => d.open);
   if (open) { open.close(''); return true; }
-  if (!state.onboarded ? !['data', 'account'].includes(ui.page) : ui.page === 'home' || session && ui.page === 'gym') return false;
-  go(!state.onboarded ? 'home' : ui.page === 'recipe' && ui.fromShop ? 'shopping' : PARENT[ui.page] ?? 'home');
+  if (gate() ? !beforeGate() : ui.page === 'home' || session && ui.page === 'gym') return false;
+  go(gate() ? 'home' : ui.page === 'recipe' && ui.fromShop ? 'shopping' : PARENT[ui.page] ?? 'home');
   return true;
 };
 onNative((event, data) => {
