@@ -20,6 +20,8 @@ import { cleanProfile, cleanEvent, cleanLocation, validateState } from './storag
 import { remindersBetween, reminderText } from './reminders/reminders.js';
 import { createNotifier } from './reminders/notifier.js';
 import { clearAlarmSound, isNative, keepNativeScreenOn, onNative, openPhoneSettings, pickAlarmSound, saveNativeFile, setNativeAlarms, tryAlarm } from './native/bridge.js';
+import { checkUpdate, installUpdate, openedForUpdate, updateStatus } from './native/bridge.js';
+import { updatesView } from './ui/views/updates.js';
 import { wakeAlarms } from './planning/alarmPlanner.js';
 import { alarmView } from './ui/views/alarm.js';
 import * as timer from './training/session.js';
@@ -144,7 +146,7 @@ const wakeText = i => `Aufstehen bleibt um ${localParts(planner.sleepFor(i.id.sl
 function markDone(item) { setTask(item.date, item.id, record(item, { status: 'done' })); }
 
 // ---- Zeichnen ----
-const PARENT = { library: 'gym', recipe: 'food', shopping: 'food', calendar: 'home', checkin: 'home', result: 'home', locations: 'calendar', roster: 'calendar', reminders: 'profile', alarm: 'profile', data: 'profile', account: 'profile', progress: 'profile', mosque: 'profile' };
+const PARENT = { library: 'gym', recipe: 'food', shopping: 'food', calendar: 'home', checkin: 'home', result: 'home', locations: 'calendar', roster: 'calendar', reminders: 'profile', alarm: 'profile', data: 'profile', account: 'profile', updates: 'profile', progress: 'profile', mosque: 'profile' };
 const TABS = [['home', 'home', 'Heute'], ['gym', 'dumbbell', 'Training'], ['food', 'apple', 'Ernährung'], ['profile', 'user', 'Profil']];
 let drawnPage = null;
 /** Hinweis während der Einheit, wenn ein Gebet bevorsteht. */
@@ -156,7 +158,7 @@ function currentView(ctx) {
   if (ctx.gate && !beforeGate()) return startView(ctx);
   if (ctx.gate) return ui.page === 'data' ? dataView(ctx) : accountView(ctx);
   if (session && (ui.page === 'gym' || ui.page === 'timer')) return timer.isFinished(session) ? finishView(ctx) : timerView(ctx);
-  return ({ home: homeView, calendar: calendarView, gym: trainingView, library: libraryView, food: foodView, recipe: recipeView, shopping: shoppingView, checkin: checkinView, result: checkinResult, profile: profileView, progress: progressView, reminders: remindersView, alarm: alarmView, data: dataView, account: accountView, locations: locationsView, roster: rosterView, mosque: mosqueView }[ui.page] ?? homeView)(ctx);
+  return ({ home: homeView, calendar: calendarView, gym: trainingView, library: libraryView, food: foodView, recipe: recipeView, shopping: shoppingView, checkin: checkinView, result: checkinResult, profile: profileView, progress: progressView, reminders: remindersView, alarm: alarmView, data: dataView, account: accountView, updates: updatesView, locations: locationsView, roster: rosterView, mosque: mosqueView }[ui.page] ?? homeView)(ctx);
 }
 function render() {
   const now = Date.now(), t = today(), active = !!session && ui.page === 'gym', running = active && !timer.isFinished(session);
@@ -502,6 +504,8 @@ const actions = {
   'mosque-remove': async () => { if (await confirmDialog({ title: 'Moschee entfernen?', text: 'Danach rechnet die App die Gebetszeiten wieder selbst.', yes: 'Entfernen' })) propose('Moschee entfernt', { mosque: null }, { done: 'Moschee entfernt.' }); },
   'mosque-suggest': async () => { try { const url = await masjidbox.suggestLink(); openSheet({ title: 'Moschee eintragen', kind: 'center', body: `<p>Auf der Seite von Masjidbox kannst du eine fehlende Moschee vorschlagen. Es kann dauern, bis sie hier erscheint.</p><a class="btn primary" href="${esc(url)}" target="_blank" rel="noopener"><span>Zu Masjidbox</span>${icon('right', 20)}</a>` }); } catch (e) { toast(mosqueErrorText(e)); } },
   'acc-form': kind => openSheet(accountForm(kind, $('#acc-mail')?.value || accountMeta?.email)),
+  'update-check': () => checkUpdate(),
+  'update-install': () => installUpdate(),
   'acc-later': () => { ui.later = true; go('home'); },
   'acc-skip': () => { setAccountMeta({ declined: true }); go('home'); },
   'acc-resend': email => withAccount(async () => { await account.resend(email); toast('E-Mail noch einmal geschickt.'); }),
@@ -737,9 +741,16 @@ if (isNative) globalThis.comebackBack = () => {
   go(gate() ? 'home' : ui.page === 'recipe' && ui.fromShop ? 'shopping' : PARENT[ui.page] ?? 'home');
   return true;
 };
+/** Eine neue Version wird je Öffnen einmal gemeldet, nie mitten im Training. */
+let updateTold = '';
+const tellUpdate = () => { const { next } = updateStatus(); if (next && next !== updateTold && !session && !gate() && ui.page !== 'updates') { updateTold = next; toast(`Version ${esc(next)} ist da.`, { action: 'page:updates', label: 'Ansehen' }); } };
+const openUpdates = () => { if (openedForUpdate() && !gate()) { closeSheet(); go('updates'); } };
 onNative((event, data) => {
+  if (event === 'open') return openUpdates();
+  if (event === 'update') { tellUpdate(); if (!typing() && ['updates', 'profile'].includes(ui.page)) render(); return; }
   if (event === 'saved') return toast(data.ok ? 'Sicherung gespeichert.' : 'Die Sicherung wurde nicht gespeichert.');
   if (data?.error) toast(esc(data.error), { alert: true });
   if (['alarm', 'reminders'].includes(ui.page)) render();
 });
 if (!isNative && 'serviceWorker' in navigator && $('link[rel=manifest]') && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (isNative) { openUpdates(); tellUpdate(); }

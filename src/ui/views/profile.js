@@ -8,7 +8,7 @@ import { FOCUS } from '../../planning/programPlanner.js';
 import { CITIES, PRAYERS, PRAYER_METHODS } from '../../planning/prayerPlanner.js';
 import { mosqueSearchReady } from '../../integrations/masjidbox.js';
 import { localVoices } from '../../training/voice.js';
-import { alarmStatus, isNative } from '../../native/bridge.js';
+import { alarmStatus, isNative, updateStatus } from '../../native/bridge.js';
 import { credit } from './training.js';
 import { progress } from '../../planning/scheduleEngine.js';
 import { remindersBetween, reminderText } from '../../reminders/reminders.js';
@@ -75,6 +75,7 @@ export function profileView({ planner, today, account }) {
     ${row({ ic: 'bell', label: 'Erinnerungen', sub: state.reminders.inbox.some(i => !i.read) ? '<span class="warn-text">Neue Hinweise</span>' : state.reminders.enabled ? isNative ? 'Aktiv' : 'Aktiv, solange die App geöffnet ist' : 'Ausgeschaltet', action: 'page:reminders' })}
     ${row({ ic: 'clock', label: 'Wecker', sub: !isNative ? 'Nur in der Android-App' : state.alarm.on ? esc(alarmStatus().sound) || 'Mitgelieferter Ton' : 'Ausgeschaltet', action: 'page:alarm' })}
     ${row({ ic: 'user', label: 'Konto und Sicherung', sub: !account.meta?.refresh ? 'Damit nichts verloren geht' : account.meta.conflict ? '<span class="warn-text">Zwei verschiedene Stände</span>' : account.meta.on ? account.meta.error ? 'Sicherung wartet auf Verbindung' : 'Wird automatisch gesichert' : 'Sicherung ausgeschaltet', action: 'page:account' })}
+    ${isNative ? row({ ic: 'download', label: 'Updates', sub: updateStatus().next ? `<span class="warn-text">Version ${esc(updateStatus().next)} ist da</span>` : 'Neue Versionen suchen und installieren', action: 'page:updates' }) : ''}
     ${row({ ic: 'shield', label: 'Daten und Datenschutz', sub: 'Export, Import, Sicherung, Löschen', action: 'page:data' })}</div></section>
     <section class="glass pane"><h2 class="h2">Einstellungen</h2>
     ${row({ ic: 'user', label: 'Persönliche Daten', sub: [p.heightCm && p.heightCm + ' cm', p.weightKg && p.weightKg.toLocaleString('de-AT') + ' kg'].filter(Boolean).join(' · ') || 'Freiwillig', action: 'edit:personal' })}
@@ -88,7 +89,7 @@ export function profileView({ planner, today, account }) {
     ${row({ ic: 'prayer', label: 'Gebetszeiten', sub: !p.prayer.on ? 'Ausgeschaltet' : state.mosque ? 'Zeiten deiner Moschee' : 'Berechnet für ' + CITIES[p.prayer.city][0], action: 'edit:prayer' })}
     ${row({ ic: 'moon', label: 'Ramadan', sub: p.ramadan.on && p.ramadan.end >= today ? `${fmtNumeric(p.ramadan.start)} bis ${fmtNumeric(p.ramadan.end)}` : 'Ausgeschaltet', action: 'edit:ramadan' })}
     ${row({ ic: 'place', label: 'Deine Moschee', sub: state.mosque ? esc(state.mosque.name) : mosqueSearchReady() ? 'Moschee suchen und auswählen' : 'In Vorbereitung', action: 'page:mosque' })}
-    <p class="muted">PROJECT COMEBACK 0.14.0 · ${isNative ? 'Android-App' : 'Lokale Version'}</p>${credit}</section></div>`;
+    <p class="muted">PROJECT COMEBACK 0.15.0 · ${isNative ? 'Android-App' : 'Lokale Version'}</p>${credit}</section></div>`;
 }
 export function progressView({ planner, today }) {
   const s = progress(planner, today), max = Math.max(s.goal, ...s.weeks.map(w => w.count), 1), { logs } = planner.state;

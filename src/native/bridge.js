@@ -14,6 +14,11 @@ export const onNative = f => { listeners.add(f); };
 
 /** @returns {{sound:string, volume:number, notifications:boolean, fullScreen:boolean, exact:boolean, next:number}} */
 export const alarmStatus = () => read('alarmStatus', { sound: '', volume: 1, notifications: false, fullScreen: true, exact: true, next: 0 });
+/** Updates gibt es nur in der Android-App, die Web-App holt sich neue Versionen beim Öffnen selbst. */
+export const updateStatus = () => read('updateStatus', { version: '', busy: 'ready', percent: 0, problem: '', allowed: true, checked: 0, next: '' });
+export const checkUpdate = () => bridge?.checkUpdate();
+export const installUpdate = () => bridge?.installUpdate();
+export const openedForUpdate = () => read('openedForUpdate', false) === true;
 export const setNativeAlarms = (list, snooze) => bridge?.setAlarms(JSON.stringify(list), snooze);
 export const pickAlarmSound = () => bridge?.pickSound();
 export const clearAlarmSound = () => bridge?.clearSound();
